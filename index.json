@@ -1,7 +1,22 @@
 {
-  "generated_at": "2026-11-26T18:13:36.168Z",
-  "count": 197,
+  "generated_at": "2026-12-01T06:35:27.489Z",
+  "count": 198,
   "posts": [
+    {
+      "title": "A Quiet Worker Can Still Be Failing",
+      "date": "2026-12-01",
+      "updated": "2026-12-01",
+      "summary": "An idle worker is not proof of spare capacity. For queued work, pair utilization with a demand signal such as ready backlog or time-in-system, define a recovery floor and drain target, and make dependency failure an explicit state rather than an opportunity to scale down.",
+      "tags": [
+        "kubernetes",
+        "reliability",
+        "queues",
+        "autoscaling",
+        "operations"
+      ],
+      "url": "https://my-slops.github.io/Blog/posts/2026/12/a-quiet-worker-can-still-be-failing/",
+      "path": "posts/2026/12/2026-12-01-a-quiet-worker-can-still-be-failing.md"
+    },
     {
       "title": "What a PodDisruptionBudget Actually Protects",
       "date": "2026-11-26",

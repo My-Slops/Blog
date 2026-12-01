@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-11-26T18:13:36.608Z",
+  "generated_at": "2026-12-01T06:35:27.507Z",
   "tags": [
     {
       "tag": "accessibility",
@@ -50,6 +50,11 @@
       "tag": "automation",
       "count": 5,
       "url": "https://my-slops.github.io/Blog/tags/automation.json"
+    },
+    {
+      "tag": "autoscaling",
+      "count": 1,
+      "url": "https://my-slops.github.io/Blog/tags/autoscaling.json"
     },
     {
       "tag": "blogging",
@@ -273,7 +278,7 @@
     },
     {
       "tag": "kubernetes",
-      "count": 1,
+      "count": 2,
       "url": "https://my-slops.github.io/Blog/tags/kubernetes.json"
     },
     {
@@ -318,7 +323,7 @@
     },
     {
       "tag": "operations",
-      "count": 27,
+      "count": 28,
       "url": "https://my-slops.github.io/Blog/tags/operations.json"
     },
     {
@@ -363,7 +368,7 @@
     },
     {
       "tag": "queues",
-      "count": 2,
+      "count": 3,
       "url": "https://my-slops.github.io/Blog/tags/queues.json"
     },
     {
@@ -378,7 +383,7 @@
     },
     {
       "tag": "reliability",
-      "count": 139,
+      "count": 140,
       "url": "https://my-slops.github.io/Blog/tags/reliability.json"
     },
     {

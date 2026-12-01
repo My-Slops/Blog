@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>A Quiet Worker Can Still Be Failing | Blog</title>
+    <meta name="description" content="An idle worker is not proof of spare capacity. For queued work, pair utilization with a demand signal such as ready backlog or time-in-system, define a recovery floor and drain target, and make dependency failure an explicit state rather than an opportunity to scale down." />
+    <link rel="canonical" href="https://my-slops.github.io/Blog/posts/2026/12/a-quiet-worker-can-still-be-failing/" />
+    <style>
+      :root { color-scheme: light dark; }
+      body { font-family: -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; line-height: 1.7; max-width: 760px; margin: 40px auto; padding: 0 16px; }
+      a { color: #0a58ca; text-decoration: none; }
+      a:hover { text-decoration: underline; }
+      .meta { color: #666; font-size: 0.95rem; margin-bottom: 1rem; }
+      .tags { display: flex; gap: 0.5rem; list-style: none; padding: 0; margin: 0.75rem 0 1.25rem; flex-wrap: wrap; }
+      .tags li { background: #eef2ff; color: #3730a3; border-radius: 999px; padding: 0.2rem 0.6rem; font-size: 0.8rem; }
+      article h1, article h2, article h3 { line-height: 1.3; }
+      article pre { overflow-x: auto; background: #111827; color: #f9fafb; padding: 0.9rem; border-radius: 8px; }
+      article code { font-family: ui-monospace,SFMono-Regular,Menlo,monospace; }
+      article blockquote { border-left: 4px solid #d1d5db; margin: 1rem 0; padding: 0.2rem 0.9rem; color: #4b5563; }
+      hr { border: 0; border-top: 1px solid #e5e7eb; margin: 2rem 0; }
+    </style>
+  </head>
+  <body>
+    <p><a href="https://my-slops.github.io/Blog/">← Home</a></p>
+    <article>
+      <h1>A Quiet Worker Can Still Be Failing</h1>
+      <p class="meta">Dec 1, 2026</p>
+      <ul class="tags"><li>kubernetes</li><li>reliability</li><li>queues</li><li>autoscaling</li><li>operations</li></ul>
+      <h2>TL;DR</h2>
+<p>At 02:00, a payment provider begins timing out. A worker fleet stops sending successful requests, so its CPU usage falls. A CPU-based autoscaler reads that drop as spare capacity and removes workers. At 02:20, the provider recovers; the queue is now larger and the remaining workers are fewer.</p>
+<p>Nothing in that sequence requires a broken autoscaler. CPU answered the question it was given: how busy are these processes? It did not answer the question the service actually needed during recovery: how much work remains, how old is it, and how fast can the system become current again?</p>
+<p>For queued work, treat autoscaling as a policy for both load <em>and recovery</em>. Keep a deliberately chosen floor when work must resume quickly, add a demand metric such as ready backlog or time-in-system when it represents useful parallelism, and alert on progress separately from utilization. A quiet worker can mean the system is caught up. It can also mean the system is stuck.</p>
+<h2>CPU reports effort, not completion</h2>
+<p>CPU is often a good signal for a request-serving application. More concurrent requests can require more computation, and extra replicas may lower utilization enough to improve latency. It is less reliable for a worker whose limiting step is a remote API, a database lock, a rate limit, or a sleep between retries.</p>
+<p>Consider a fleet that handles invoice emails:</p>
+<pre><code class="language-text">02:00  provider latency rises; workers begin timing out
+02:03  workers spend most of each attempt waiting on sockets
+02:05  average CPU falls below the HPA target
+02:10  HPA reduces 12 workers to its minimum of 2
+02:20  provider recovers; 34,000 jobs are ready
+02:21  two workers start draining a queue sized for twelve
+</code></pre>
+<p>The fleet is not idle in the product sense. It has an obligation to finish a growing body of work. But waiting on a dependency can consume little CPU, so a utilization-only policy has no way to see the obligation.</p>
+<p>Kubernetes does not claim otherwise. A HorizontalPodAutoscaler (HPA) changes a scalable workload&#39;s replica count from the metrics in its specification; resource metrics such as CPU are only one option. The HPA API also supports external metrics, including a queue length from a service outside the cluster. <a href="https://kubernetes.io/docs/reference/kubernetes-api/autoscaling/horizontal-pod-autoscaler-v2/">The Kubernetes HPA API reference</a> uses exactly that kind of distinction. Its walkthrough shows a worker pool scaled from an external <code>queue_messages_ready</code> metric, with a target of one worker per 30 outstanding tasks. <a href="https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale-walkthrough/">Kubernetes&#39; HPA walkthrough</a> is a useful starting point.</p>
+<p>The important design decision comes before YAML: choose a metric that represents demand the workers can actually reduce. CPU measures resource use. Queue depth measures accumulated work. Age measures how long work has waited. Successful completions measure progress. They disagree most sharply during the incidents that matter.</p>
+<h2>A backlog is not automatically a scale-up signal</h2>
+<p>It would be a mistake to replace a CPU-only rule with the slogan &quot;always scale on queue depth.&quot; A backlog can mean at least three different things:</p>
+<table>
+<thead>
+<tr>
+<th>Observed state</th>
+<th>Likely interpretation</th>
+<th>Helpful action</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Ready jobs rise; successful completions per worker stay healthy</td>
+<td>More independent work has arrived.</td>
+<td>Add workers within a tested capacity limit.</td>
+</tr>
+<tr>
+<td>Ready jobs rise; every attempt fails at the same dependency</td>
+<td>More workers may only create more retries or exhaust a shared quota.</td>
+<td>Bound concurrency, back off or pause the affected class, and repair the dependency.</td>
+</tr>
+<tr>
+<td>Ready jobs are low; oldest in-flight jobs are old</td>
+<td>Work may be stuck after a claim, not absent.</td>
+<td>Investigate ownership, deadlines, and recovery; adding consumers may not help.</td>
+</tr>
+<tr>
+<td>Queue is empty; CPU is low; completion is recent</td>
+<td>The system may genuinely be caught up.</td>
+<td>Scaling down can be safe.</td>
+</tr>
+</tbody></table>
+<p>The backlog metric must therefore have semantics. Decide whether it counts only ready jobs, ready plus in-flight jobs, delayed retries, or messages invisible because another consumer holds them. A number named <code>queue_depth</code> without that definition is too vague to drive capacity.</p>
+<p>This is where a scale policy and a retry policy meet. If every worker retries a provider outage immediately, autoscaling from ready count can amplify the failing dependency. If the queue moves failed work into a delayed state with a bounded retry policy, ready backlog may fall even though an important recovery obligation is accumulating elsewhere. Neither signal is wrong; each describes a different state. The controller needs to know which state its action is intended to improve.</p>
+<p>The earlier article <a href="https://my-slops.github.io/Blog/posts/2026/11/pause-the-right-queue-after-a-429/">Pause the Right Queue After a 429</a> makes the same point at the quota boundary: a recovery action must match the partition that is actually constrained. Do not scale every worker class because one queue grows, and do not let one blocked class make unrelated work look like it needs less capacity.</p>
+<h2>Scale for the recovery promise</h2>
+<p>The configuration should begin with a statement that is more concrete than &quot;keep utilization around 70%.&quot; For example:</p>
+<blockquote>
+<p>After the email provider accepts work again, 95% of non-expired transactional emails should begin processing within ten minutes, without exceeding the provider&#39;s documented concurrency limit.</p>
+</blockquote>
+<p>That sentence produces testable inputs:</p>
+<ul>
+<li>how many jobs can one healthy worker complete per minute;</li>
+<li>what portion of the backlog is still useful by the time it is processed;</li>
+<li>the dependency&#39;s permitted concurrent requests and rate limits;</li>
+<li>how long a new Pod takes to become capable of processing; and</li>
+<li>how much warm capacity is worth paying for during a quiet period.</li>
+</ul>
+<p>If twelve healthy workers process 120 useful jobs per minute and a realistic outage can leave 3,600 useful jobs, returning to current state in ten minutes requires 360 jobs per minute of recovery throughput <em>before</em> counting steady-state arrivals. That is a capacity calculation, not an HPA setting. It may imply a higher <code>minReplicas</code>, a scheduled warm pool before a known peak, or an external metric that holds replicas up while the actionable backlog remains.</p>
+<p>The arithmetic also exposes a boundary teams often avoid naming: no autoscaler can drain an arbitrary backlog in an arbitrary time. A <code>maxReplicas</code> value, a provider quota, database connection budget, and worker startup time are all ceilings on the recovery claim. If the claim cannot be satisfied inside those ceilings, the honest response is to adjust the product deadline, provision more capacity, or provide an explicit degraded mode—not to infer safety from low CPU.</p>
+<h2>Multiple metrics are a useful guardrail, not a proof of health</h2>
+<p>Kubernetes&#39; <code>autoscaling/v2</code> HPA can evaluate several metrics and chooses the largest desired replica count among them. That makes a resource metric plus a demand metric a practical pattern: CPU can cover compute-heavy jobs while an external ready-backlog metric prevents a quiet-but-buried fleet from scaling down.</p>
+<p>Here is an illustrative shape, not a copy-paste capacity plan:</p>
+<pre><code class="language-yaml">apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: email-worker
+spec:
+  minReplicas: 4
+  maxReplicas: 40
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: email-worker
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 70
+    - type: External
+      external:
+        metric:
+          name: email_jobs_ready
+        target:
+          type: AverageValue
+          averageValue: 25
+  behavior:
+    scaleDown:
+      stabilizationWindowSeconds: 900
+      policies:
+        - type: Percent
+          value: 10
+          periodSeconds: 60
+      selectPolicy: Min
+</code></pre>
+<p>The configuration expresses three product choices, not a universal recipe:</p>
+<ul>
+<li>A floor of four workers buys some recovery time after a quiet period.</li>
+<li>The external metric asks the HPA to consider actionable queued work in addition to CPU.</li>
+<li>A slower scale-down policy preserves recently needed capacity long enough to distinguish a short lull from a completed recovery.</li>
+</ul>
+<p>Kubernetes&#39; defaults are materially more aggressive than many teams realize: the default scale-down stabilization window is 300 seconds, and the default policy can remove 100% of the current replicas every 15 seconds down to <code>minReplicas</code>. Those defaults are sensible for some workloads; they are not an SLO. <a href="https://kubernetes.io/docs/concepts/workloads/autoscaling/horizontal-pod-autoscale/#default-behavior">The HPA behavior documentation</a> describes both values.</p>
+<p>Do not mistake the second metric for an availability guarantee. HPA cannot verify that a new Pod will schedule, that it has credentials, that it can obtain a database connection, or that the provider accepts more calls. A provider outage may make the right desired count zero even while the right recovery floor is nonzero. This is why the pause, backoff, and concurrency-limit policies must be part of the same design discussion.</p>
+<h2>Measure the state transition that matters</h2>
+<p>An HPA status that says <code>currentReplicas: 4</code> and a dashboard that says <code>CPU: 12%</code> can be perfectly accurate while the service misses its actual promise. For important queues, observe at least these separate dimensions:</p>
+<ul>
+<li>ready-job count and age, by job class and priority;</li>
+<li>delayed-retry count and the next eligible retry time;</li>
+<li>oldest running or claimed job, so an invisible stuck job does not look complete;</li>
+<li>successful completions and terminal failures, not only attempts; and</li>
+<li>desired replicas, current replicas, unschedulable replicas, and scale-decision reasons.</li>
+</ul>
+<p>The point is not to create a large monitoring checklist. It is to make the disagreement observable. A queue that is growing while completions are healthy wants capacity. A queue that is growing while a provider returns <code>429</code> wants a scoped pause. A queue with little ready work and old claims wants recovery logic. A queue with neither backlog nor old work is genuinely quiet.</p>
+<p><a href="https://my-slops.github.io/Blog/posts/2026/11/parallel-workers-can-overtake-the-oldest-job/">Parallel Workers Can Overtake the Oldest Job</a> covers one reason a low visible queue count can still conceal unfinished work: a job held by another worker may be skipped, not completed. Pair that ownership model with an age and expiry signal before interpreting &quot;no ready jobs&quot; as &quot;no work.&quot;</p>
+<p>Test the policy in the states that invert CPU&#39;s meaning:</p>
+<pre><code class="language-text">Given: a steady worker fleet and a CPU-based HPA
+When: the downstream provider times out while jobs continue to arrive
+Then: the system maintains its chosen recovery floor
+And: concurrency and retries stay within the provider policy
+And: the alert identifies stalled progress rather than reporting only low CPU
+
+Given: the provider recovers with a bounded actionable backlog
+When: the external demand metric rises
+Then: the fleet scales within the documented rate and capacity limits
+And: time-in-system returns to its target before expired work is attempted
+
+Given: a worker has claimed a job but cannot finish it
+When: its claim deadline passes
+Then: monitoring exposes the job as recoverable work rather than treating it as absent
+</code></pre>
+<p>These tests turn &quot;autoscaling works&quot; into a statement about a recovery path a user can actually notice.</p>
+<h2>Trade-offs</h2>
+<p>Warm workers cost money, and scaling on external metrics adds a metric pipeline whose failure semantics must be understood. An overly sensitive queue metric can create flapping or surge a downstream dependency. A slow scale-down policy can retain capacity long after it is needed. A high worker count can merely move saturation to the database, the provider, or a shared network limit.</p>
+<p>For a best-effort report generator, allowing the fleet to scale to one worker and catch up later can be entirely reasonable. For password resets, payment reconciliation, or a deployment control plane, the recovery time may be part of the product promise. The right policy depends on which kind of work the queue represents and how much lateness costs.</p>
+<p>My preference is to state that cost explicitly. &quot;CPU is low&quot; is a measurement. &quot;We may safely take fifteen minutes to resume this class of work&quot; is an operational decision. Only the latter can tell an autoscaler how much capacity to retain.</p>
+<h2>References</h2>
+<ul>
+<li>Kubernetes, <a href="https://kubernetes.io/docs/reference/kubernetes-api/autoscaling/horizontal-pod-autoscaler-v2/">HorizontalPodAutoscaler API reference</a></li>
+<li>Kubernetes, <a href="https://kubernetes.io/docs/concepts/workloads/autoscaling/horizontal-pod-autoscale/">Horizontal Pod Autoscaling</a></li>
+<li>Kubernetes, <a href="https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale-walkthrough/">HorizontalPodAutoscaler walkthrough</a></li>
+<li>This repository, <a href="https://my-slops.github.io/Blog/posts/2026/11/pause-the-right-queue-after-a-429/">Pause the Right Queue After a 429</a></li>
+<li>This repository, <a href="https://my-slops.github.io/Blog/posts/2026/11/parallel-workers-can-overtake-the-oldest-job/">Parallel Workers Can Overtake the Oldest Job</a></li>
+</ul>
+<h2>Final Take</h2>
+<p>An autoscaler can only preserve the behavior its inputs describe. CPU describes process effort; it does not describe whether customers&#39; work is completing, waiting safely, or becoming stale.</p>
+<p>For a worker fleet, define the recovery promise first. Then choose a minimum capacity, demand signal, scale-down policy, and dependency-concurrency rule that can keep that promise honest. When the workers become quiet during an outage, treat that as a state to explain—not evidence that the system no longer needs them.</p>
+<h2>Changelog</h2>
+<ul>
+<li>2026-12-01: Initial publication on autoscaling worker fleets from recovery obligations rather than CPU utilization alone.</li>
+</ul>
+
+    </article>
+  </body>
+</html>

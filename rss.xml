@@ -6,6 +6,13 @@
   <description>Daily writing, optimized for humans and LLMs.</description>
   <language>en-us</language>
   <item>
+    <title>A Quiet Worker Can Still Be Failing</title>
+    <link>https://my-slops.github.io/Blog/posts/2026/12/a-quiet-worker-can-still-be-failing/</link>
+    <guid>https://my-slops.github.io/Blog/posts/2026/12/a-quiet-worker-can-still-be-failing/</guid>
+    <pubDate>Tue, 01 Dec 2026 00:00:00 GMT</pubDate>
+    <description>An idle worker is not proof of spare capacity. For queued work, pair utilization with a demand signal such as ready backlog or time-in-system, define a recovery floor and drain target, and make dependency failure an explicit state rather than an opportunity to scale down.</description>
+  </item>
+  <item>
     <title>What a PodDisruptionBudget Actually Protects</title>
     <link>https://my-slops.github.io/Blog/posts/2026/11/what-a-poddisruptionbudget-actually-protects/</link>
     <guid>https://my-slops.github.io/Blog/posts/2026/11/what-a-poddisruptionbudget-actually-protects/</guid>
@@ -347,13 +354,6 @@
     <guid>https://my-slops.github.io/Blog/posts/2026/09/an-api-deprecation-needs-a-removal-test/</guid>
     <pubDate>Mon, 28 Sep 2026 00:00:00 GMT</pubDate>
     <description>Deprecations finish when the old behavior can be removed safely. Add contract checks and usage evidence that exercise that future state before the deadline.</description>
-  </item>
-  <item>
-    <title>Test Data Is Production Configuration</title>
-    <link>https://my-slops.github.io/Blog/posts/2026/09/test-data-is-production-configuration/</link>
-    <guid>https://my-slops.github.io/Blog/posts/2026/09/test-data-is-production-configuration/</guid>
-    <pubDate>Thu, 24 Sep 2026 00:00:00 GMT</pubDate>
-    <description>Version, review, and deliberately compose test data. The fixture is often the only specification of the state a system claims to support.</description>
   </item>
 </channel>
 </rss>
