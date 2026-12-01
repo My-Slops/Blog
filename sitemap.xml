@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://my-slops.github.io/Blog/posts/2026/12/the-first-request-should-not-own-the-refresh/</loc><lastmod>2026-12-01</lastmod></url>
   <url><loc>https://my-slops.github.io/Blog/posts/2026/12/a-quiet-worker-can-still-be-failing/</loc><lastmod>2026-12-01</lastmod></url>
   <url><loc>https://my-slops.github.io/Blog/posts/2026/11/what-a-poddisruptionbudget-actually-protects/</loc><lastmod>2026-11-26</lastmod></url>
   <url><loc>https://my-slops.github.io/Blog/posts/2026/11/the-trust-boundary-behind-x-forwarded-for/</loc><lastmod>2026-11-25</lastmod></url>

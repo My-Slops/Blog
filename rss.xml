@@ -6,6 +6,13 @@
   <description>Daily writing, optimized for humans and LLMs.</description>
   <language>en-us</language>
   <item>
+    <title>The First Request Should Not Own the Refresh</title>
+    <link>https://my-slops.github.io/Blog/posts/2026/12/the-first-request-should-not-own-the-refresh/</link>
+    <guid>https://my-slops.github.io/Blog/posts/2026/12/the-first-request-should-not-own-the-refresh/</guid>
+    <pubDate>Tue, 01 Dec 2026 00:00:00 GMT</pubDate>
+    <description>A coalesced cache fill, token refresh, or metadata lookup has two lifetimes: each caller&apos;s willingness to wait and the service&apos;s bounded obligation to produce a reusable result. If the first caller owns both, one disconnect can turn a useful shared refresh into a coordinated failure.</description>
+  </item>
+  <item>
     <title>A Quiet Worker Can Still Be Failing</title>
     <link>https://my-slops.github.io/Blog/posts/2026/12/a-quiet-worker-can-still-be-failing/</link>
     <guid>https://my-slops.github.io/Blog/posts/2026/12/a-quiet-worker-can-still-be-failing/</guid>
@@ -347,13 +354,6 @@
     <guid>https://my-slops.github.io/Blog/posts/2026/09/authorize-the-next-action-not-the-whole-agent/</guid>
     <pubDate>Tue, 29 Sep 2026 00:00:00 GMT</pubDate>
     <description>Represent authorization as a scoped, expiring capability for the concrete next action. It is easier to review, revoke, and audit than a permanent agent role.</description>
-  </item>
-  <item>
-    <title>An API Deprecation Needs a Removal Test</title>
-    <link>https://my-slops.github.io/Blog/posts/2026/09/an-api-deprecation-needs-a-removal-test/</link>
-    <guid>https://my-slops.github.io/Blog/posts/2026/09/an-api-deprecation-needs-a-removal-test/</guid>
-    <pubDate>Mon, 28 Sep 2026 00:00:00 GMT</pubDate>
-    <description>Deprecations finish when the old behavior can be removed safely. Add contract checks and usage evidence that exercise that future state before the deadline.</description>
   </item>
 </channel>
 </rss>

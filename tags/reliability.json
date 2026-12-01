@@ -1,7 +1,22 @@
 {
   "tag": "reliability",
-  "count": 140,
+  "count": 141,
   "posts": [
+    {
+      "title": "The First Request Should Not Own the Refresh",
+      "date": "2026-12-01",
+      "updated": "2026-12-01",
+      "summary": "A coalesced cache fill, token refresh, or metadata lookup has two lifetimes: each caller's willingness to wait and the service's bounded obligation to produce a reusable result. If the first caller owns both, one disconnect can turn a useful shared refresh into a coordinated failure.",
+      "tags": [
+        "caching",
+        "reliability",
+        "concurrency",
+        "api design",
+        "software engineering"
+      ],
+      "url": "https://my-slops.github.io/Blog/posts/2026/12/the-first-request-should-not-own-the-refresh/",
+      "path": "posts/2026/12/2026-12-01-the-first-request-should-not-own-the-refresh.md"
+    },
     {
       "title": "A Quiet Worker Can Still Be Failing",
       "date": "2026-12-01",

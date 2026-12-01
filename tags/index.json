@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-01T06:36:05.091Z",
+  "generated_at": "2026-12-01T15:08:14.541Z",
   "tags": [
     {
       "tag": "accessibility",
@@ -33,7 +33,7 @@
     },
     {
       "tag": "api design",
-      "count": 29,
+      "count": 30,
       "url": "https://my-slops.github.io/Blog/tags/api design.json"
     },
     {
@@ -63,7 +63,7 @@
     },
     {
       "tag": "caching",
-      "count": 2,
+      "count": 3,
       "url": "https://my-slops.github.io/Blog/tags/caching.json"
     },
     {
@@ -83,7 +83,7 @@
     },
     {
       "tag": "concurrency",
-      "count": 1,
+      "count": 2,
       "url": "https://my-slops.github.io/Blog/tags/concurrency.json"
     },
     {
@@ -383,7 +383,7 @@
     },
     {
       "tag": "reliability",
-      "count": 140,
+      "count": 141,
       "url": "https://my-slops.github.io/Blog/tags/reliability.json"
     },
     {
@@ -428,7 +428,7 @@
     },
     {
       "tag": "software engineering",
-      "count": 5,
+      "count": 6,
       "url": "https://my-slops.github.io/Blog/tags/software engineering.json"
     },
     {
