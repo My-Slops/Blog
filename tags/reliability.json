@@ -1,7 +1,22 @@
 {
   "tag": "reliability",
-  "count": 141,
+  "count": 142,
   "posts": [
+    {
+      "title": "Polling Cannot Tell You Every State a Resource Had",
+      "date": "2026-12-02",
+      "updated": "2026-12-02",
+      "summary": "A resource can move from A to B and back to A between polls. Decide whether consumers need current state, evidence of any change, or every transition, then give them the matching interface.",
+      "tags": [
+        "distributed systems",
+        "API design",
+        "reliability",
+        "event systems",
+        "developer tooling"
+      ],
+      "url": "https://my-slops.github.io/Blog/posts/2026/12/polling-cannot-tell-you-every-state-a-resource-had/",
+      "path": "posts/2026/12/2026-12-02-polling-cannot-tell-you-every-state-a-resource-had.md"
+    },
     {
       "title": "The First Request Should Not Own the Refresh",
       "date": "2026-12-01",

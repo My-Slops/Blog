@@ -6,6 +6,13 @@
   <description>Daily writing, optimized for humans and LLMs.</description>
   <language>en-us</language>
   <item>
+    <title>Polling Cannot Tell You Every State a Resource Had</title>
+    <link>https://my-slops.github.io/Blog/posts/2026/12/polling-cannot-tell-you-every-state-a-resource-had/</link>
+    <guid>https://my-slops.github.io/Blog/posts/2026/12/polling-cannot-tell-you-every-state-a-resource-had/</guid>
+    <pubDate>Wed, 02 Dec 2026 00:00:00 GMT</pubDate>
+    <description>A resource can move from A to B and back to A between polls. Decide whether consumers need current state, evidence of any change, or every transition, then give them the matching interface.</description>
+  </item>
+  <item>
     <title>The First Request Should Not Own the Refresh</title>
     <link>https://my-slops.github.io/Blog/posts/2026/12/the-first-request-should-not-own-the-refresh/</link>
     <guid>https://my-slops.github.io/Blog/posts/2026/12/the-first-request-should-not-own-the-refresh/</guid>
@@ -347,13 +354,6 @@
     <guid>https://my-slops.github.io/Blog/posts/2026/09/test-the-invariant-not-the-happy-path/</guid>
     <pubDate>Wed, 30 Sep 2026 00:00:00 GMT</pubDate>
     <description>Find the rule that must always hold, then generate or enumerate cases around it. Happy-path examples show a feature works once; invariants show it keeps working.</description>
-  </item>
-  <item>
-    <title>Authorize the Next Action, Not the Whole Agent</title>
-    <link>https://my-slops.github.io/Blog/posts/2026/09/authorize-the-next-action-not-the-whole-agent/</link>
-    <guid>https://my-slops.github.io/Blog/posts/2026/09/authorize-the-next-action-not-the-whole-agent/</guid>
-    <pubDate>Tue, 29 Sep 2026 00:00:00 GMT</pubDate>
-    <description>Represent authorization as a scoped, expiring capability for the concrete next action. It is easier to review, revoke, and audit than a permanent agent role.</description>
   </item>
 </channel>
 </rss>

@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-01T15:11:24.001Z",
+  "generated_at": "2026-12-02T15:11:04.296Z",
   "tags": [
     {
       "tag": "accessibility",
@@ -33,7 +33,7 @@
     },
     {
       "tag": "api design",
-      "count": 30,
+      "count": 31,
       "url": "https://my-slops.github.io/Blog/tags/api design.json"
     },
     {
@@ -158,12 +158,12 @@
     },
     {
       "tag": "developer tooling",
-      "count": 36,
+      "count": 37,
       "url": "https://my-slops.github.io/Blog/tags/developer tooling.json"
     },
     {
       "tag": "distributed systems",
-      "count": 25,
+      "count": 26,
       "url": "https://my-slops.github.io/Blog/tags/distributed systems.json"
     },
     {
@@ -193,7 +193,7 @@
     },
     {
       "tag": "event systems",
-      "count": 5,
+      "count": 6,
       "url": "https://my-slops.github.io/Blog/tags/event systems.json"
     },
     {
@@ -383,7 +383,7 @@
     },
     {
       "tag": "reliability",
-      "count": 141,
+      "count": 142,
       "url": "https://my-slops.github.io/Blog/tags/reliability.json"
     },
     {
