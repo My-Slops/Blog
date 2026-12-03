@@ -68,10 +68,14 @@ function postTemplate({ title, summary, date, tags, bodyHtml, canonicalUrl }) {
       body { font-family: -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; line-height: 1.7; max-width: 760px; margin: 40px auto; padding: 0 16px; }
       a { color: #0a58ca; text-decoration: none; }
       a:hover { text-decoration: underline; }
-      .meta { color: #666; font-size: 0.95rem; margin-bottom: 1rem; }
+      .meta { color: #666; font-size: 0.9rem; margin-bottom: 1rem; }
       .tags { display: flex; gap: 0.5rem; list-style: none; padding: 0; margin: 0.75rem 0 1.25rem; flex-wrap: wrap; }
       .tags li { background: #eef2ff; color: #3730a3; border-radius: 999px; padding: 0.2rem 0.6rem; font-size: 0.8rem; }
-      article h1, article h2, article h3 { line-height: 1.3; }
+      article h1, article h2, article h3 { line-height: 1.18; text-wrap: balance; }
+      article h1 { font-size: 2.5rem; margin: 2.4rem 0 0.65rem; }
+      article h2 { font-size: 1.75rem; margin: 2.25rem 0 0.55rem; }
+      article h3 { font-size: 1.3rem; margin: 1.75rem 0 0.45rem; }
+      article p { text-wrap: pretty; }
       article pre { overflow-x: auto; background: #111827; color: #f9fafb; padding: 0.9rem; border-radius: 8px; }
       article code { font-family: ui-monospace,SFMono-Regular,Menlo,monospace; }
       article blockquote { border-left: 4px solid #d1d5db; margin: 1rem 0; padding: 0.2rem 0.9rem; color: #4b5563; }
@@ -106,7 +110,9 @@ function homeTemplate(posts) {
     <style>
       :root { color-scheme: light dark; }
       body { font-family: -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; line-height: 1.6; max-width: 900px; margin: 40px auto; padding: 0 16px; }
-      h1 { margin-bottom: 0.35rem; }
+      h1, h2 { line-height: 1.18; text-wrap: balance; }
+      h1 { font-size: 2.5rem; margin: 2.4rem 0 0.35rem; }
+      h2 { font-size: 1.75rem; margin: 2.25rem 0 0.55rem; }
       p, .meta { color: #666; }
       a { color: #0a58ca; text-decoration: none; }
       a:hover { text-decoration: underline; }
