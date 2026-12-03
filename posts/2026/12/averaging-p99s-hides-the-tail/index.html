@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Averaging p99s Hides the Tail | Blog</title>
+    <meta name="description" content="Averaging per-instance p99s—weighted or unweighted—does not produce the fleet p99. Aggregate histogram buckets over the population that shares an SLO, then calculate the quantile and retain enough bucket resolution to make that estimate useful." />
+    <link rel="canonical" href="https://my-slops.github.io/Blog/posts/2026/12/averaging-p99s-hides-the-tail/" />
+    <style>
+      :root { color-scheme: light dark; }
+      body { font-family: -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; line-height: 1.7; max-width: 760px; margin: 40px auto; padding: 0 16px; }
+      a { color: #0a58ca; text-decoration: none; }
+      a:hover { text-decoration: underline; }
+      .meta { color: #666; font-size: 0.95rem; margin-bottom: 1rem; }
+      .tags { display: flex; gap: 0.5rem; list-style: none; padding: 0; margin: 0.75rem 0 1.25rem; flex-wrap: wrap; }
+      .tags li { background: #eef2ff; color: #3730a3; border-radius: 999px; padding: 0.2rem 0.6rem; font-size: 0.8rem; }
+      article h1, article h2, article h3 { line-height: 1.3; }
+      article pre { overflow-x: auto; background: #111827; color: #f9fafb; padding: 0.9rem; border-radius: 8px; }
+      article code { font-family: ui-monospace,SFMono-Regular,Menlo,monospace; }
+      article blockquote { border-left: 4px solid #d1d5db; margin: 1rem 0; padding: 0.2rem 0.9rem; color: #4b5563; }
+      hr { border: 0; border-top: 1px solid #e5e7eb; margin: 2rem 0; }
+    </style>
+  </head>
+  <body>
+    <p><a href="https://my-slops.github.io/Blog/">← Home</a></p>
+    <article>
+      <h1>Averaging p99s Hides the Tail</h1>
+      <p class="meta">Dec 3, 2026</p>
+      <ul class="tags"><li>observability</li><li>reliability</li><li>performance</li><li>metrics</li><li>software engineering</li></ul>
+      <h2>TL;DR</h2>
+<p><code>p99</code> is not a measurement that survives averaging. It is a position within a particular population of requests.</p>
+<p>If one replica receives most traffic and another receives a small, slow slice, averaging their p99s can either exaggerate or conceal the fleet tail. Weighting those values by request count does not repair the calculation. To answer a fleet-level latency question, retain an aggregable distribution—usually histogram buckets—combine the buckets for the population that shares the objective, and only then calculate the percentile.</p>
+<p>That fixes the arithmetic, not every observability problem. Bucket boundaries limit the precision of the estimate, and a fleet p99 can still hide a bad tenant, route, region, or error class. The population has to be a deliberate product decision.</p>
+<h2>The dashboard is answering a different question</h2>
+<p>Suppose a checkout service has two replicas during a five-minute window.</p>
+<table>
+<thead>
+<tr>
+<th>Replica</th>
+<th align="right">Requests</th>
+<th>Latency distribution</th>
+<th align="right">Its p99</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>A</td>
+<td align="right">1,000</td>
+<td>990 at 10 ms; 10 at 1 s</td>
+<td align="right">10 ms</td>
+</tr>
+<tr>
+<td>B</td>
+<td align="right">10</td>
+<td>10 at 500 ms</td>
+<td align="right">500 ms</td>
+</tr>
+</tbody></table>
+<p>Using the nearest-rank convention, replica A&#39;s 99th-percentile request is still one of the 990 fast requests. Replica B&#39;s p99 is 500 ms.</p>
+<p>Two tempting dashboard calculations now produce two different, wrong numbers:</p>
+<pre><code class="language-text">unweighted average: (10 ms + 500 ms) / 2 = 255 ms
+request-weighted average: (1,000 × 10 ms + 10 × 500 ms) / 1,010 ≈ 15 ms
+</code></pre>
+<p>Across the actual fleet population there are 1,010 requests. The 99th-percentile position is request 1,000 when ordered by latency. It is a 500 ms request. The real fleet p99 is therefore 500 ms under the same convention.</p>
+<p>Neither average failed because its author forgot a weight. It failed because each replica&#39;s p99 discarded almost all of the information needed to reconstruct the combined distribution. A percentile says, “this value sits at a particular rank <em>within this group</em>.” It is not a value whose mean has a fleet-level percentile interpretation.</p>
+<p>The distinction matters most when traffic is uneven—which is ordinary. Load balancing changes, a hot partition, a cold cache, a regional incident, or one slow upstream can all create groups with different volumes and different tails. A calm-looking average of local p99s can be an artifact of the aggregation, not evidence that users are getting calm latency.</p>
+<h2>Aggregate the distribution before the quantile</h2>
+<p>For the example above, imagine every replica records the same cumulative histogram boundaries:</p>
+<table>
+<thead>
+<tr>
+<th>Upper bound</th>
+<th align="right">A: requests at or below bound</th>
+<th align="right">B: requests at or below bound</th>
+<th align="right">Fleet total</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>10 ms</td>
+<td align="right">990</td>
+<td align="right">0</td>
+<td align="right">990</td>
+</tr>
+<tr>
+<td>500 ms</td>
+<td align="right">990</td>
+<td align="right">10</td>
+<td align="right">1,000</td>
+</tr>
+<tr>
+<td>1 s</td>
+<td align="right">1,000</td>
+<td align="right">10</td>
+<td align="right">1,010</td>
+</tr>
+</tbody></table>
+<p>The combined buckets retain enough information to locate the 99th-percentile request in the 500 ms bucket. The number arises from the fleet population rather than from a summary of two already-compressed local populations.</p>
+<p>This is why Prometheus distinguishes summaries from histograms. A summary can expose quantiles calculated in the instrumented process, but Prometheus documents that those quantiles cannot be aggregated across replicated workers. A histogram records bucket counts, which can be aggregated before the quantile is estimated. <a href="https://prometheus.io/docs/practices/histograms/">Prometheus&#39;s histogram and summary guidance</a> makes this distinction explicitly.</p>
+<p>For a classic Prometheus histogram, a service-wide p99 query commonly has this shape:</p>
+<pre><code class="language-promql">histogram_quantile(
+  0.99,
+  sum by (le) (
+    rate(http_request_duration_seconds_bucket{
+      service=&quot;checkout&quot;,
+      route=&quot;/pay&quot;
+    }[5m])
+  )
+)
+</code></pre>
+<p><code>rate()</code> turns cumulative bucket counters into observations for the chosen window. <code>sum by (le)</code> combines corresponding buckets across instances while retaining the bucket boundary that <code>histogram_quantile()</code> needs. The quantile is then estimated once, over the aggregate. Prometheus documents this ordering and shows the analogous query for native histograms. <a href="https://prometheus.io/docs/prometheus/latest/querying/functions/#histogram_quantile">Its <code>histogram_quantile()</code> reference</a> also notes that classic-histogram aggregation must keep the <code>le</code> label.</p>
+<p>The superficially similar query below answers a different question:</p>
+<pre><code class="language-promql">avg(http_request_duration_seconds{quantile=&quot;0.99&quot;, service=&quot;checkout&quot;})
+</code></pre>
+<p>It averages local summary quantiles. It does not calculate the 99th percentile of all checkout requests. It may still be useful as a diagnostic—&quot;what does a typical replica report?&quot;—but it should not back a fleet latency objective while being labeled as one.</p>
+<h2>Choose the population before writing the query</h2>
+<p>“Fleet p99” sounds objective only until a service has more than one kind of request. Combining every request can turn a useful user-facing objective into an average of incompatible experiences.</p>
+<p>For example, an interactive <code>POST /pay</code> and a nightly <code>GET /exports/:id</code> may legitimately have different budgets. An authenticated request and a rejected request can follow substantially different paths. A global percentile can also allow a large, fast region to overwhelm the tail of a smaller region where an important customer is failing.</p>
+<p>Before removing labels in an aggregation, decide what claim the result should support:</p>
+<table>
+<thead>
+<tr>
+<th>Claim</th>
+<th>Population to retain</th>
+<th>A plausible alert or dashboard</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>“Checkout is slow for users”</td>
+<td>route, region, response class as appropriate</td>
+<td>p99 for <code>/pay</code> in each serving region</td>
+</tr>
+<tr>
+<td>“One pod is pathological”</td>
+<td>instance</td>
+<td>p99 per instance, compared with peers</td>
+</tr>
+<tr>
+<td>“The upstream client is degrading”</td>
+<td>dependency and operation</td>
+<td>p99 of one dependency operation</td>
+</tr>
+<tr>
+<td>“The whole service is over capacity”</td>
+<td>a deliberately compatible request class</td>
+<td>fleet p99 plus request rate and saturation</td>
+</tr>
+</tbody></table>
+<p>The table is not an argument to preserve every label. High-cardinality labels such as request ID, user ID, or raw URLs make a metric system less useful, not more. <a href="https://my-slops.github.io/Blog/posts/2026/10/keep-request-ids-out-of-metrics/">Keep Request IDs Out of Metrics</a> covers that failure mode. It is an argument to keep the dimensions that define the promise being measured, and to use traces or logs for individual requests.</p>
+<p>A single aggregate can be useful for an executive SLO, but it should not replace segmented views. A healthy global p99 alongside a broken region is a reason to inspect the grouping, not a reason to declare the incident over.</p>
+<h2>Histograms trade exactness for an answer you can combine</h2>
+<p>Histogram quantiles are estimates. With classic buckets, the query knows how many observations landed in a range, not their exact values. Prometheus interpolates within the bucket containing the quantile; its documentation describes the interpolation assumptions and special cases. <a href="https://prometheus.io/docs/prometheus/latest/querying/functions/#histogram_quantile">The query-function reference</a> is worth reading before treating <code>427 ms</code> as more precise than the bucket layout permits.</p>
+<p>That is not an argument for a bucket per millisecond. More buckets cost memory, cardinality, CPU, and remote-write bandwidth. The practical choice is to place boundaries around decisions:</p>
+<pre><code class="language-text">50 ms, 100 ms, 200 ms, 300 ms, 500 ms, 750 ms, 1 s, 2 s, 5 s
+</code></pre>
+<p>If the product promise is “99% of payment attempts complete below 300 ms,” a boundary at 300 ms lets a ratio query answer the threshold directly, with no percentile interpolation:</p>
+<pre><code class="language-promql">sum(rate(http_request_duration_seconds_bucket{
+  service=&quot;checkout&quot;, route=&quot;/pay&quot;, le=&quot;0.3&quot;
+}[5m]))
+/
+sum(rate(http_request_duration_seconds_count{
+  service=&quot;checkout&quot;, route=&quot;/pay&quot;
+}[5m]))
+</code></pre>
+<p>Use the percentile when its rank-based statement is what the product needs. Use a threshold ratio when the promise itself is threshold-shaped. Both should be calculated over the same intentionally defined population.</p>
+<p>OpenTelemetry makes the representation trade-off similarly explicit: a histogram carries a count, sum, and optional bucket counts for a population over a time window, while its <code>Summary</code> point type is legacy because such points cannot always be merged meaningfully. <a href="https://opentelemetry.io/docs/specs/otel/metrics/data-model/">OpenTelemetry&#39;s metrics data model</a> is a useful cross-vendor reminder that this is a property of the data, not a Prometheus query quirk.</p>
+<h2>Keep the local view, but label it honestly</h2>
+<p>Per-instance percentiles are still valuable. They help find a single pod with a bad connection pool, a noisy neighbor, a stuck garbage collector, or an uneven shard. The mistake is not emitting them; it is promoting their arithmetic mean into a customer-facing claim.</p>
+<p>There are also cases where a local summary is sufficient: a single process with no aggregation requirement, a short-lived debugging metric, or a library constraint where approximate fleet quantiles are not an operational decision. In that case, document the scope. “Per-process p99” is an honest metric. “Service p99” is not, unless the metric was actually formed from the service population.</p>
+<p>Native histograms can simplify aggregation and improve resolution trade-offs, but migration is not mandatory for the underlying discipline. Classic histograms work when their boundaries, labels, and query are chosen deliberately. What matters is preserving a mergeable distribution until the point where the question has been fully specified.</p>
+<h2>References</h2>
+<ul>
+<li>Prometheus, <a href="https://prometheus.io/docs/practices/histograms/">Histograms and summaries</a></li>
+<li>Prometheus, <a href="https://prometheus.io/docs/prometheus/latest/querying/functions/#histogram_quantile"><code>histogram_quantile()</code> query function</a></li>
+<li>OpenTelemetry, <a href="https://opentelemetry.io/docs/specs/otel/metrics/data-model/">Metrics data model</a></li>
+<li>This blog, <a href="https://my-slops.github.io/Blog/posts/2026/10/keep-request-ids-out-of-metrics/">Keep Request IDs Out of Metrics</a></li>
+</ul>
+<h2>Final Take</h2>
+<p>A p99 is a statement about a population. Once it has been calculated locally, the information needed to form a different population&#39;s p99 is gone.</p>
+<p>Keep a distribution until after you have decided which requests belong together. Then aggregate its buckets, calculate the tail once, and expose the smaller populations that the fleet number could otherwise hide.</p>
+<h2>Changelog</h2>
+<ul>
+<li>2026-12-03: Initial publication on aggregating tail-latency distributions rather than local percentiles.</li>
+</ul>
+
+    </article>
+  </body>
+</html>

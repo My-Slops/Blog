@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-02T15:12:10.324Z",
+  "generated_at": "2026-12-03T15:08:47.577Z",
   "tags": [
     {
       "tag": "accessibility",
@@ -312,13 +312,18 @@
       "url": "https://my-slops.github.io/Blog/tags/meta.json"
     },
     {
+      "tag": "metrics",
+      "count": 1,
+      "url": "https://my-slops.github.io/Blog/tags/metrics.json"
+    },
+    {
       "tag": "monitoring",
       "count": 2,
       "url": "https://my-slops.github.io/Blog/tags/monitoring.json"
     },
     {
       "tag": "observability",
-      "count": 4,
+      "count": 5,
       "url": "https://my-slops.github.io/Blog/tags/observability.json"
     },
     {
@@ -333,7 +338,7 @@
     },
     {
       "tag": "performance",
-      "count": 1,
+      "count": 2,
       "url": "https://my-slops.github.io/Blog/tags/performance.json"
     },
     {
@@ -383,7 +388,7 @@
     },
     {
       "tag": "reliability",
-      "count": 142,
+      "count": 143,
       "url": "https://my-slops.github.io/Blog/tags/reliability.json"
     },
     {
@@ -428,7 +433,7 @@
     },
     {
       "tag": "software engineering",
-      "count": 6,
+      "count": 7,
       "url": "https://my-slops.github.io/Blog/tags/software engineering.json"
     },
     {

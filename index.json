@@ -1,7 +1,22 @@
 {
-  "generated_at": "2026-12-02T15:12:10.312Z",
-  "count": 200,
+  "generated_at": "2026-12-03T15:08:47.555Z",
+  "count": 201,
   "posts": [
+    {
+      "title": "Averaging p99s Hides the Tail",
+      "date": "2026-12-03",
+      "updated": "2026-12-03",
+      "summary": "Averaging per-instance p99s—weighted or unweighted—does not produce the fleet p99. Aggregate histogram buckets over the population that shares an SLO, then calculate the quantile and retain enough bucket resolution to make that estimate useful.",
+      "tags": [
+        "observability",
+        "reliability",
+        "performance",
+        "metrics",
+        "software engineering"
+      ],
+      "url": "https://my-slops.github.io/Blog/posts/2026/12/averaging-p99s-hides-the-tail/",
+      "path": "posts/2026/12/2026-12-03-averaging-p99s-hides-the-tail.md"
+    },
     {
       "title": "Polling Cannot Tell You Every State a Resource Had",
       "date": "2026-12-02",
