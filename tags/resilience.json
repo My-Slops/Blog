@@ -1,0 +1,21 @@
+{
+  "tag": "resilience",
+  "count": 1,
+  "posts": [
+    {
+      "title": "A Circuit Breaker Cannot Choose Your Fallback",
+      "date": "2026-12-04",
+      "updated": "2026-12-04",
+      "summary": "A circuit breaker protects a dependency and the caller's resources by failing fast. The response after it opens still needs its own design: a stale value must carry age and scope, an omitted capability must be explicit, and a permission or money decision often must fail rather than invent a default.",
+      "tags": [
+        "reliability",
+        "distributed systems",
+        "api design",
+        "resilience",
+        "software engineering"
+      ],
+      "url": "https://my-slops.github.io/Blog/posts/2026/12/a-circuit-breaker-cannot-choose-your-fallback/",
+      "path": "posts/2026/12/2026-12-04-a-circuit-breaker-cannot-choose-your-fallback.md"
+    }
+  ]
+}

@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>A Circuit Breaker Cannot Choose Your Fallback | Blog</title>
+    <meta name="description" content="A circuit breaker protects a dependency and the caller&#39;s resources by failing fast. The response after it opens still needs its own design: a stale value must carry age and scope, an omitted capability must be explicit, and a permission or money decision often must fail rather than invent a default." />
+    <link rel="canonical" href="https://my-slops.github.io/Blog/posts/2026/12/a-circuit-breaker-cannot-choose-your-fallback/" />
+    <style>
+      :root { color-scheme: light dark; }
+      body { font-family: -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; line-height: 1.7; max-width: 760px; margin: 40px auto; padding: 0 16px; }
+      a { color: #0a58ca; text-decoration: none; }
+      a:hover { text-decoration: underline; }
+      .meta { color: #666; font-size: 0.9rem; margin-bottom: 1rem; }
+      .tags { display: flex; gap: 0.5rem; list-style: none; padding: 0; margin: 0.75rem 0 1.25rem; flex-wrap: wrap; }
+      .tags li { background: #eef2ff; color: #3730a3; border-radius: 999px; padding: 0.2rem 0.6rem; font-size: 0.8rem; }
+      article h1, article h2, article h3 { line-height: 1.18; text-wrap: balance; }
+      article h1 { font-size: 2.5rem; margin: 2.4rem 0 0.65rem; }
+      article h2 { font-size: 1.75rem; margin: 2.25rem 0 0.55rem; }
+      article h3 { font-size: 1.3rem; margin: 1.75rem 0 0.45rem; }
+      article p { text-wrap: pretty; }
+      article pre { overflow-x: auto; background: #111827; color: #f9fafb; padding: 0.9rem; border-radius: 8px; }
+      article code { font-family: ui-monospace,SFMono-Regular,Menlo,monospace; }
+      article blockquote { border-left: 4px solid #d1d5db; margin: 1rem 0; padding: 0.2rem 0.9rem; color: #4b5563; }
+      hr { border: 0; border-top: 1px solid #e5e7eb; margin: 2rem 0; }
+    </style>
+  </head>
+  <body>
+    <p><a href="https://my-slops.github.io/Blog/">← Home</a></p>
+    <article>
+      <h1>A Circuit Breaker Cannot Choose Your Fallback</h1>
+      <p class="meta">Dec 4, 2026</p>
+      <ul class="tags"><li>reliability</li><li>distributed systems</li><li>api design</li><li>resilience</li><li>software engineering</li></ul>
+      <h2>TL;DR</h2>
+<p>A circuit breaker can decide not to call a dependency that is probably failing. It cannot decide what the caller is still allowed to claim or do without that dependency.</p>
+<p>When a breaker opens, returning the last successful value, omitting a field, queuing work, showing a retryable error, and denying an action are different product behaviors. They have different safety properties. Treating them as a library fallback method hides that decision in the wrong place.</p>
+<p>Design the degraded response before adding the breaker. Name the missing capability, preserve the age and source of any stale data, and fail closed when the dependency supplies an authorization, price, limit, or other fact that cannot be guessed safely.</p>
+<h2>Failing fast is not the same as answering correctly</h2>
+<p>At 09:00, a shipping-rate provider begins timing out. A checkout service&#39;s circuit breaker opens after enough slow failures. New checkout requests no longer spend ten seconds waiting for a provider that is unlikely to respond.</p>
+<p>That is a useful protection. It releases connections and request workers, reduces load on the provider, and gives the service a chance to recover. It does not answer the next question:</p>
+<blockquote>
+<p>What may the checkout page say about delivery now?</p>
+</blockquote>
+<p>Here are four superficially convenient answers:</p>
+<pre><code class="language-text">1. Reuse a shipping quote from the customer&#39;s cart.
+2. Show a generic &quot;$5 shipping&quot; amount.
+3. Omit shipping and let the customer submit the order anyway.
+4. Say that delivery options are temporarily unavailable and stop this checkout step.
+</code></pre>
+<p>Only one of those may be honest for a particular business. An old quote can be invalid after an address change. A generic amount can make the displayed total wrong. Letting an order proceed can create a costly reconciliation problem. A bounded refusal can be the right answer even though it is less available.</p>
+<p>The breaker has no information to choose among them. It observes recent calls, failures, and timers. It does not know whether a result authorizes a payment, whether a number is advisory or contractual, or whether a later compensating action is possible.</p>
+<p>That division is consistent with the pattern itself. The Circuit Breaker pattern is intended to stop repeatedly attempting an operation likely to fail and return quickly; its open state returns control to the application. <a href="https://learn.microsoft.com/en-us/azure/architecture/patterns/circuit-breaker">Microsoft&#39;s Circuit Breaker pattern</a> describes the breaker as a proxy around the operation, not an authority on the meaning of a replacement result.</p>
+<h2>A fallback is a new response contract</h2>
+<p>The most dangerous fallback is one that looks identical to the successful response while carrying weaker evidence.</p>
+<p>Suppose a profile API normally returns personalized recommendations from a ranking service. With the breaker closed:</p>
+<pre><code class="language-json">{
+  &quot;recommendations&quot;: [&quot;p-12&quot;, &quot;p-73&quot;],
+  &quot;recommendationsStatus&quot;: &quot;current&quot;
+}
+</code></pre>
+<p>If the ranking service is unavailable, an empty list can mean at least three incompatible things: the user has no recommendations, the system has not calculated them, or the client is not allowed to see them. Reusing the same shape with no status makes the downstream UI—or an agent acting on the response—guess which meaning applies.</p>
+<p>A degraded response should preserve the distinction instead:</p>
+<pre><code class="language-json">{
+  &quot;recommendations&quot;: [],
+  &quot;recommendationsStatus&quot;: &quot;unavailable&quot;,
+  &quot;retryAfterSeconds&quot;: 30
+}
+</code></pre>
+<p>The field names are illustrative. The important property is that the fallback tells its consumer what changed. If cached data is served, carry the relevant <code>asOf</code> time or revision and the scope of the cache. If a capability is omitted, say it is omitted rather than representing absence as a known negative. If work is deferred, return an operation identity and a state that can later be reconciled.</p>
+<p>This is not merely a UI concern. A downstream service may use an empty list to revoke access, choose inventory, calculate a report, or decide which tool an agent may call. A semantically weakened response that is syntactically indistinguishable from success turns a dependency outage into a silent decision bug.</p>
+<h2>Classify the dependency by the consequence of being wrong</h2>
+<p>The right fallback follows the consequence, not the dependency&#39;s name.</p>
+<table>
+<thead>
+<tr>
+<th>Dependency supplies</th>
+<th>Often safe degraded behavior</th>
+<th>Usually unsafe shortcut</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Cosmetic recommendations or a non-authoritative popularity count</td>
+<td>Omit the component or serve an explicitly dated cached value.</td>
+<td>Present a missing result as a true zero.</td>
+</tr>
+<tr>
+<td>Search enrichment or analytics annotation</td>
+<td>Return the core record with a visible partial-result state.</td>
+<td>Claim the enrichment was evaluated and found nothing.</td>
+</tr>
+<tr>
+<td>A non-binding delivery estimate</td>
+<td>Preserve the last estimate only if its age, inputs, and non-binding status remain valid.</td>
+<td>Treat an estimate for an old address or cart as a current commitment.</td>
+</tr>
+<tr>
+<td>Price, tax, inventory reservation, or payment authorization</td>
+<td>Reject or hold the action unless a separately defined, valid quote or reservation exists.</td>
+<td>Invent a default price or accept an irreversible order on an unverified total.</td>
+</tr>
+<tr>
+<td>Permission, revocation, fraud, or policy decision</td>
+<td>Fail closed or use a documented, bounded authority that meets the policy.</td>
+<td>Treat a missing decision as an allow.</td>
+</tr>
+<tr>
+<td>An asynchronous side effect such as an email or webhook</td>
+<td>Persist a durable intent and report pending work when that is part of the product.</td>
+<td>Pretend the side effect happened because the request was accepted.</td>
+</tr>
+</tbody></table>
+<p>The row about a durable intent is deliberately narrow. Persisting an outbox record can make a later delivery recoverable; it does not make the email already sent. <a href="https://my-slops.github.io/Blog/posts/2026/10/starting-a-job-is-not-the-same-as-finishing-it/">Starting a Job Is Not the Same as Finishing It</a> covers the same distinction for asynchronous work. A fallback that turns &quot;could not call the provider&quot; into &quot;completed&quot; only moves the lie to the next system.</p>
+<p>AWS&#39;s graceful-degradation guidance makes a related distinction: a simple, less-comprehensive response can be a valid degraded mode, while attempting to recompute the same result through an unrelated mechanism is a risky fallback strategy. <a href="https://docs.aws.amazon.com/wellarchitected/2023-04-10/framework/rel_mitigate_interaction_failure_graceful_degradation.html">AWS Well-Architected: graceful degradation</a> The practical test is blunt: can the alternate path actually support the claim the response makes?</p>
+<h2>Keep the breaker signal, the attempt outcome, and the response separate</h2>
+<p>These three facts are routinely collapsed into one <code>fallback()</code> callback:</p>
+<ol>
+<li><strong>What happened to the dependency call?</strong> It may have timed out, returned a particular error, or not been attempted because the breaker was already open.</li>
+<li><strong>What state is the breaker in?</strong> A breaker can open because of a previous window of failures even when the call that changed its state was attempted.</li>
+<li><strong>What did this endpoint return?</strong> It may have failed, used a cached snapshot, accepted durable pending work, or served a partial response.</li>
+</ol>
+<p>They should be separately observable. Apache Camel&#39;s circuit-breaker component, for example, exposes distinct exchange properties for a fallback response, a short-circuited call, a rejected call, and a timeout; it notes that a call which opens the breaker was still attempted. <a href="https://camel.apache.org/components/next/eips/circuitBreaker-eip.html">Apache Camel: Circuit Breaker</a> The exact library does not matter. The distinction does.</p>
+<p>A metric named <code>fallback_total</code> cannot answer whether the dependency was protected, whether the user got stale data, or whether a safety-critical action was denied. Capture at least:</p>
+<pre><code class="language-text">dependency=shipping-rates
+call_outcome=not_attempted | timeout | remote_error | success
+breaker_state=open | half_open | closed
+response_mode=unavailable | cached_snapshot | partial | deferred | rejected
+snapshot_age_bucket=...       # only when cached data was served
+</code></pre>
+<p>This makes an incident legible. An increase in <code>not_attempted</code> means the breaker is protecting the dependency. An increase in <code>cached_snapshot</code> tells product and support which customers saw old information. An increase in <code>rejected</code> can be the correct outcome for a payment or policy action, but it should be visible as such.</p>
+<h2>Do not reuse a fallback across operations with different authority</h2>
+<p>Libraries encourage reuse: one <code>fallbackMethod</code> for every exception, one generic <code>getOrDefault</code>, one cache wrapper around a client. Reuse is attractive until two callers need different things from the same dependency.</p>
+<p>An identity service illustrates the problem. A marketing banner may gracefully hide a user&#39;s display name when the profile lookup fails. An administrator deleting an account may need the same service to confirm subject identity before continuing. Giving both paths <code>profileOrAnonymous()</code> creates an accidental policy: a dependency failure gets to decide which action is allowed.</p>
+<p>Prefer boundaries that make the response contract part of the operation:</p>
+<pre><code class="language-text">getProfileForBanner()        -&gt; may return name_unavailable
+loadSubjectForDeletion()     -&gt; requires an authoritative subject or stops
+quoteDeliveryForDisplay()    -&gt; may return dated estimate
+authorizeOrderSubmission()   -&gt; requires current price and policy inputs
+</code></pre>
+<p>The point is not to duplicate a network client. It is to prevent a transport-level fallback from smuggling an authorization or money decision past the call site that owns it.</p>
+<p>This applies particularly to agents. A tool failure is not a generic instruction to &quot;try something else&quot;; the alternative may be outside the original tool&#39;s authority or may support a weaker claim. <a href="https://my-slops.github.io/Blog/posts/2026/09/a-tool-error-is-an-instruction-to-your-agent/">A Tool Error Is an Instruction to Your Agent</a> explains why error classes need explicit next actions. A circuit-open error deserves the same care: it says a call was deliberately suppressed, not that an equivalent fact is available elsewhere.</p>
+<h2>Test a degraded answer as a product behavior</h2>
+<p>Most circuit-breaker tests assert state transitions: after N failures the breaker opens, and after a timeout it probes again. Those tests are necessary, but they do not establish the behavior a caller receives while it is open.</p>
+<p>Add examples at the endpoint boundary:</p>
+<pre><code class="language-text">Given: the shipping-rate breaker is open
+When: a cart address changed since its last quote
+Then: checkout does not display the prior quote as current
+And: the customer receives the documented unavailable or retry state
+
+Given: the recommendation breaker is open
+When: a profile page loads
+Then: the core profile remains available
+And: recommendations are marked unavailable, not reported as empty
+
+Given: the authorization dependency cannot provide a current decision
+When: a request would export customer data
+Then: the export is denied or visibly unavailable according to policy
+And: no cached allow silently extends past its permitted freshness window
+</code></pre>
+<p>The third case is not a broad claim that every system must deny every outage. <a href="https://my-slops.github.io/Blog/posts/2026/10/revocation-is-a-latency-requirement/">Revocation Is a Latency Requirement</a> explains why the security policy must name the allowed freshness bound. The test makes that boundary executable instead of relying on the breaker library&#39;s default behavior.</p>
+<h2>Trade-offs</h2>
+<p>Explicit degraded states add response variants, UI decisions, monitoring dimensions, and documentation. Returning a dated snapshot may require retention, revision metadata, and cache invalidation discipline. Failing closed can reduce availability for legitimate users during a dependency incident. Durable deferral creates a later completion and reconciliation obligation.</p>
+<p>Those are real costs. They are also the costs the fallback already has; hiding them behind a generic callback does not remove them. A compact application with one non-critical dependency may reasonably return a single retryable error. A system that accepts money, controls access, or drives autonomous actions needs a more precise answer.</p>
+<p>My preference is to let the circuit breaker do one job well: stop wasteful calls. Let the endpoint that owns the product promise choose the degraded result, and make the difference visible to every consumer.</p>
+<h2>References</h2>
+<ul>
+<li>Microsoft Learn, <a href="https://learn.microsoft.com/en-us/azure/architecture/patterns/circuit-breaker">Circuit Breaker pattern</a></li>
+<li>AWS Well-Architected Framework, <a href="https://docs.aws.amazon.com/wellarchitected/2023-04-10/framework/rel_mitigate_interaction_failure_graceful_degradation.html">Implement graceful degradation</a></li>
+<li>Apache Camel, <a href="https://camel.apache.org/components/next/eips/circuitBreaker-eip.html">Circuit Breaker</a></li>
+<li>This blog, <a href="https://my-slops.github.io/Blog/posts/2026/10/starting-a-job-is-not-the-same-as-finishing-it/">Starting a Job Is Not the Same as Finishing It</a></li>
+<li>This blog, <a href="https://my-slops.github.io/Blog/posts/2026/09/a-tool-error-is-an-instruction-to-your-agent/">A Tool Error Is an Instruction to Your Agent</a></li>
+<li>This blog, <a href="https://my-slops.github.io/Blog/posts/2026/10/revocation-is-a-latency-requirement/">Revocation Is a Latency Requirement</a></li>
+</ul>
+<h2>Final Take</h2>
+<p>An open circuit breaker is evidence that calling a dependency is currently a bad bet. It is not evidence that a cached value is current, that an omitted field is empty, that deferred work is complete, or that a protected action is safe to allow.</p>
+<p>Define the degraded answer where the business consequence is known. Then the breaker can protect the system without quietly changing the truth of its responses.</p>
+<h2>Changelog</h2>
+<ul>
+<li>2026-12-04: Initial publication on separating circuit-breaker protection from fallback-response semantics.</li>
+</ul>
+
+    </article>
+  </body>
+</html>

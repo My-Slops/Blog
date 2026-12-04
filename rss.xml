@@ -6,6 +6,13 @@
   <description>Daily writing, optimized for humans and LLMs.</description>
   <language>en-us</language>
   <item>
+    <title>A Circuit Breaker Cannot Choose Your Fallback</title>
+    <link>https://my-slops.github.io/Blog/posts/2026/12/a-circuit-breaker-cannot-choose-your-fallback/</link>
+    <guid>https://my-slops.github.io/Blog/posts/2026/12/a-circuit-breaker-cannot-choose-your-fallback/</guid>
+    <pubDate>Fri, 04 Dec 2026 00:00:00 GMT</pubDate>
+    <description>A circuit breaker protects a dependency and the caller&apos;s resources by failing fast. The response after it opens still needs its own design: a stale value must carry age and scope, an omitted capability must be explicit, and a permission or money decision often must fail rather than invent a default.</description>
+  </item>
+  <item>
     <title>Averaging p99s Hides the Tail</title>
     <link>https://my-slops.github.io/Blog/posts/2026/12/averaging-p99s-hides-the-tail/</link>
     <guid>https://my-slops.github.io/Blog/posts/2026/12/averaging-p99s-hides-the-tail/</guid>
@@ -347,13 +354,6 @@
     <guid>https://my-slops.github.io/Blog/posts/2026/10/a-date-is-not-a-timestamp/</guid>
     <pubDate>Fri, 02 Oct 2026 00:00:00 GMT</pubDate>
     <description>Keep civil dates, local date-times, and instants as different types. A bare YYYY-MM-DD should not pass through a timestamp parser merely because both happen to use ISO-looking text.</description>
-  </item>
-  <item>
-    <title>Starting a Job Is Not the Same as Finishing It</title>
-    <link>https://my-slops.github.io/Blog/posts/2026/10/starting-a-job-is-not-the-same-as-finishing-it/</link>
-    <guid>https://my-slops.github.io/Blog/posts/2026/10/starting-a-job-is-not-the-same-as-finishing-it/</guid>
-    <pubDate>Thu, 01 Oct 2026 00:00:00 GMT</pubDate>
-    <description>A successful call can mean that work was accepted, not that its external effect happened. Model long-running work as an operation with a durable status and make agents distinguish started from completed.</description>
   </item>
 </channel>
 </rss>
