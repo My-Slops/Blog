@@ -6,6 +6,13 @@
   <description>Daily writing, optimized for humans and LLMs.</description>
   <language>en-us</language>
   <item>
+    <title>The Backup Dashboard Is Missing the Recovery Test</title>
+    <link>https://my-slops.github.io/Blog/posts/2026/12/the-backup-dashboard-is-missing-the-recovery-test/</link>
+    <guid>https://my-slops.github.io/Blog/posts/2026/12/the-backup-dashboard-is-missing-the-recovery-test/</guid>
+    <pubDate>Sat, 05 Dec 2026 00:00:00 GMT</pubDate>
+    <description>Track backup completion, artifact verification, and a recent restore rehearsal as different signals. A recovery test should restore an intentionally chosen point, query the result, and measure whether data loss and elapsed time meet the stated RPO and RTO.</description>
+  </item>
+  <item>
     <title>A Circuit Breaker Cannot Choose Your Fallback</title>
     <link>https://my-slops.github.io/Blog/posts/2026/12/a-circuit-breaker-cannot-choose-your-fallback/</link>
     <guid>https://my-slops.github.io/Blog/posts/2026/12/a-circuit-breaker-cannot-choose-your-fallback/</guid>
@@ -347,13 +354,6 @@
     <guid>https://my-slops.github.io/Blog/posts/2026/10/an-empty-search-result-is-not-evidence-that-nothing-exists/</guid>
     <pubDate>Fri, 02 Oct 2026 00:00:00 GMT</pubDate>
     <description>`[]` can mean no matches, an incomplete index, a permission boundary, a truncated search, or a query against yesterday&apos;s snapshot. Make a tool state which of those it means before an agent tells a user that no record exists.</description>
-  </item>
-  <item>
-    <title>A Date Is Not a Timestamp</title>
-    <link>https://my-slops.github.io/Blog/posts/2026/10/a-date-is-not-a-timestamp/</link>
-    <guid>https://my-slops.github.io/Blog/posts/2026/10/a-date-is-not-a-timestamp/</guid>
-    <pubDate>Fri, 02 Oct 2026 00:00:00 GMT</pubDate>
-    <description>Keep civil dates, local date-times, and instants as different types. A bare YYYY-MM-DD should not pass through a timestamp parser merely because both happen to use ISO-looking text.</description>
   </item>
 </channel>
 </rss>

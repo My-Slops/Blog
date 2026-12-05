@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>The Backup Dashboard Is Missing the Recovery Test | Blog</title>
+    <meta name="description" content="Track backup completion, artifact verification, and a recent restore rehearsal as different signals. A recovery test should restore an intentionally chosen point, query the result, and measure whether data loss and elapsed time meet the stated RPO and RTO." />
+    <link rel="canonical" href="https://my-slops.github.io/Blog/posts/2026/12/the-backup-dashboard-is-missing-the-recovery-test/" />
+    <style>
+      :root { color-scheme: light dark; }
+      body { font-family: -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; line-height: 1.7; max-width: 760px; margin: 40px auto; padding: 0 16px; }
+      a { color: #0a58ca; text-decoration: none; }
+      a:hover { text-decoration: underline; }
+      .meta { color: #666; font-size: 0.9rem; margin-bottom: 1rem; }
+      .tags { display: flex; gap: 0.5rem; list-style: none; padding: 0; margin: 0.75rem 0 1.25rem; flex-wrap: wrap; }
+      .tags li { background: #eef2ff; color: #3730a3; border-radius: 999px; padding: 0.2rem 0.6rem; font-size: 0.8rem; }
+      article h1, article h2, article h3 { line-height: 1.18; text-wrap: balance; }
+      article h1 { font-size: 2.5rem; margin: 2.4rem 0 0.65rem; }
+      article h2 { font-size: 1.75rem; margin: 2.25rem 0 0.55rem; }
+      article h3 { font-size: 1.3rem; margin: 1.75rem 0 0.45rem; }
+      article p { text-wrap: pretty; }
+      article pre { overflow-x: auto; background: #111827; color: #f9fafb; padding: 0.9rem; border-radius: 8px; }
+      article code { font-family: ui-monospace,SFMono-Regular,Menlo,monospace; }
+      article blockquote { border-left: 4px solid #d1d5db; margin: 1rem 0; padding: 0.2rem 0.9rem; color: #4b5563; }
+      hr { border: 0; border-top: 1px solid #e5e7eb; margin: 2rem 0; }
+    </style>
+  </head>
+  <body>
+    <p><a href="https://my-slops.github.io/Blog/">← Home</a></p>
+    <article>
+      <h1>The Backup Dashboard Is Missing the Recovery Test</h1>
+      <p class="meta">Dec 5, 2026</p>
+      <ul class="tags"><li>reliability</li><li>operations</li><li>databases</li><li>disaster recovery</li><li>verification</li></ul>
+      <h2>TL;DR</h2>
+<p>A green backup job is evidence that a backup process completed. It is not yet evidence that the business can recover.</p>
+<p>The difference becomes painful during an incident. A backup archive can exist and pass an integrity check while the restore role lacks permission, a required write-ahead-log segment is absent, the restored data is older than the promised recovery point, or the application cannot start against the restored system. A dashboard that reports only <code>backup_success</code> turns all of those unknowns into an unjustified green light.</p>
+<p>Keep backup completion, artifact verification, and recovery rehearsal separate. A rehearsal should restore a deliberately chosen recovery point into an isolated environment, run checks that establish the data is usable, and record the observed data loss and elapsed time against the service&#39;s RPO and RTO.</p>
+<h2>A successful copy is only the first fact</h2>
+<p>Suppose a database backup finishes at 02:05. The job uploaded its files, the scheduler marked the run successful, and the operations dashboard is green.</p>
+<p>Those facts are useful. They establish that a particular backup process produced something at a known time. They do not establish what that something can recover:</p>
+<ul>
+<li>Can the recovery environment read every required object?</li>
+<li>Does the archive contain the recovery point the product promised?</li>
+<li>Can the restored database start with the target server version and configuration?</li>
+<li>Are the rows, indexes, extensions, credentials, and dependent configuration usable enough for the application to serve traffic?</li>
+<li>How long does the whole path take when someone is waiting for it?</li>
+</ul>
+<p>It is tempting to call all of that “backup health.” That label loses the important distinctions. A scheduler can know that an upload ended successfully without knowing that a future environment can boot the result. A checksum can detect a damaged file without proving the right files exist. A database process can start without proving that its data is recent enough, complete enough, or reachable by the application.</p>
+<p>PostgreSQL makes this boundary unusually explicit. <a href="https://www.postgresql.org/docs/current/app-pgverifybackup.html"><code>pg_verifybackup</code></a> checks a <code>pg_basebackup</code> against its server-generated backup manifest, including file checksums and cluster identity. The same documentation says that this verification cannot include every check a running server will perform when using the backup, and recommends test restores that verify the resulting databases work and contain the expected data.</p>
+<p>That is the right mental model beyond PostgreSQL too: verification is valuable evidence about an artifact; recovery is evidence about a working capability.</p>
+<h2>RPO and RTO need an observed recovery point and a clock</h2>
+<p>Recovery objectives stop this from becoming an exercise in producing a green test for its own sake.</p>
+<ul>
+<li><strong>Recovery point objective (RPO)</strong> is the maximum acceptable data loss. A “nightly backup” is not an RPO unless its actual recoverable point, including failed or delayed jobs, meets that limit.</li>
+<li><strong>Recovery time objective (RTO)</strong> is the maximum acceptable time to restore the needed service. A restore command&#39;s duration alone is not an RTO measurement if DNS, access policies, application configuration, migrations, validation, or traffic cutover happen afterward.</li>
+</ul>
+<p>AWS&#39;s recovery-testing guidance makes the same testable distinction: a recovery test should establish that recovered data is complete, uncorrupted, and accessible; measure restoration time against the RTO; and check observed data loss against the RPO. <a href="https://docs.aws.amazon.com/wellarchitected/latest/framework/rel09-bp04.html">Its backup-recovery practice</a> also calls out the common failure of restoring data but never querying it.</p>
+<p>Consider a service with a 15-minute RPO and a 60-minute RTO. A report saying “last backup completed at 02:05” is incomplete in at least two ways:</p>
+<pre><code class="language-text">backup completed:       02:05
+recovery target tested: ?
+data newest in restore: ?
+restore usable at:      ?
+</code></pre>
+<p>If the exercise restores data only through 01:40, it has missed the RPO even if the artifact is perfect. If restoration completes in 20 minutes but credential setup, application boot, and a critical read take another 55 minutes, the service has missed the RTO even though the database restore itself looked fast.</p>
+<p>The objective should therefore describe the product boundary, not the most convenient command boundary. A database-only RTO can be useful for capacity planning, but it should be named as such. Do not let it impersonate the time at which customers can use the recovered capability.</p>
+<h2>Point-in-time recovery has a chain, not one magic file</h2>
+<p>This distinction matters especially for point-in-time recovery (PITR). In PostgreSQL, a base backup is only part of the recovery story; continuous archiving retains write-ahead log (WAL) files so recovery can replay changes after the base backup. <a href="https://www.postgresql.org/docs/current/continuous-archiving.html">PostgreSQL&#39;s PITR documentation</a> describes the base-backup-plus-WAL arrangement and the recovery targets that select where replay stops.</p>
+<p>An integrity check over the base backup can therefore answer a narrower question than the one an operator needs at 03:00:</p>
+<table>
+<thead>
+<tr>
+<th>Question</th>
+<th>Evidence that supports it</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Did the backup job produce an artifact?</td>
+<td>Scheduler result, object metadata, and an expected artifact identifier.</td>
+</tr>
+<tr>
+<td>Is this base backup internally readable and intact?</td>
+<td>A manifest or checksum verifier such as <code>pg_verifybackup</code>.</td>
+</tr>
+<tr>
+<td>Can this database reach the required point in time?</td>
+<td>A restore rehearsal that obtains the base backup, retrieves the needed WAL, and stops at a chosen target.</td>
+</tr>
+<tr>
+<td>Is the recovered service usable?</td>
+<td>Application-aware reads or checks, required dependencies/configuration, and an observed readiness boundary.</td>
+</tr>
+</tbody></table>
+<p>The third row is not a theoretical concern. A retention policy can remove a WAL segment that an old base backup still needs. A recovery role can read today&#39;s backup location but not the archived log location. A test that always restores only the latest full snapshot can leave the PITR path completely unexercised.</p>
+<p>The practical consequence is simple: rehearse a recovery target that makes the chain do real work. For a system that promises recovery to a recent time, select a point after the base backup rather than only proving that the base backup can start. For a system whose recovery contract is “the most recent successful logical dump,” test the import and the application checks that make that dump useful instead. The target must match the promise; no one technique is universally required.</p>
+<h2>Test a known fact, not merely a running process</h2>
+<p>A test restore that reaches <code>postgres is accepting connections</code> is better than no test, but it is still a weak completion condition. The recovered state should contain facts whose expected values can be checked without relying on an operator&#39;s memory.</p>
+<p>One low-tech pattern is to write a durable, non-secret recovery marker during normal operation. The marker might record a monotonically increasing business sequence, a committed timestamp, or an application build/revision that is meaningful to the recovery objective. A rehearsal can then query it after restoration:</p>
+<pre><code class="language-sql">select recorded_at, highest_committed_order_id
+from recovery_markers
+order by recorded_at desc
+limit 1;
+</code></pre>
+<p>This query is illustrative, not a recommendation to add a table to every system. The useful property is an independent assertion such as:</p>
+<pre><code class="language-text">Given: the test&#39;s chosen recovery target is 2026-12-05T02:00:00Z
+When: the restored service becomes ready
+Then: the newest recoverable business marker is no earlier than 01:45:00Z
+And: a critical read path returns expected data
+And: the elapsed time from recovery start to that check is at most 60 minutes
+</code></pre>
+<p>The marker is evidence of <em>which</em> state appeared, while a critical read checks whether the state is usable through a real boundary. A payment service might read a customer and a recent invoice. A document system might list an owned document and retrieve its blob metadata. A service with encrypted data might decrypt a representative record using the recovery environment&#39;s key path. Pick checks that would fail for the damaging, plausible forms of incomplete recovery—not an impressive but irrelevant <code>SELECT 1</code>.</p>
+<p>Do not put production secrets or customer data into a broadly accessible test report. Record only the non-sensitive identifiers, timestamps, pass/fail results, and durations needed to audit the exercise. Test restores should also stay isolated from production integrations: a recovered queue consumer or webhook sender must not replay old work into live systems merely because the test database was able to start.</p>
+<h2>Measure the path operators will actually use</h2>
+<p>An RTO stopwatch needs a declared start and finish. Without them, recovery numbers are easy to optimize into meaninglessness.</p>
+<p>For example, this is an honest receipt for a rehearsal:</p>
+<pre><code class="language-yaml">recovery_test:
+  started_at: 2026-12-05T02:10:00Z
+  target_time: 2026-12-05T01:55:00Z
+  restore_artifact: basebackup-2026-12-05T01:00:00Z
+  wal_range_verified: &quot;01:00:00Z..01:55:00Z&quot;
+  database_ready_at: 2026-12-05T02:34:00Z
+  application_check_passed_at: 2026-12-05T02:42:00Z
+  observed_rpo_minutes: 5
+  observed_rto_minutes: 32
+  result: passed
+</code></pre>
+<p>The exact fields will differ by platform. What matters is that the result binds a restore attempt to its intended point, the evidence used to validate it, and the time at which the required capability became available.</p>
+<p>The start should be early enough to include work that must happen in an incident: selecting a recovery point, acquiring the backup, provisioning or selecting the recovery environment, applying necessary configuration, and restoring. The finish should be late enough to include the agreed service boundary: a critical application check, or a controlled traffic cutover if that is part of the promise.</p>
+<p>There is a legitimate reason to measure stages too. If download time dominates, the storage path is the constraint. If replay dominates, the database and recovery point need attention. If the database is ready but the service cannot authenticate, the missing dependency is part of the recovery design. Stage timings help improve the process; they should not replace the end-to-end number that the RTO claims to represent.</p>
+<h2>A recovery test is a production-safety test</h2>
+<p>The strongest objection is also the reason teams avoid this work: a realistic restore can be expensive and risky. It consumes storage and compute, may require privileged keys, can expose sensitive data in a lower-trust environment, and can accidentally produce emails, webhooks, or queue deliveries.</p>
+<p>Those risks are real. They are arguments to design the recovery environment, not arguments to trust an untested archive. Use isolated accounts or projects, non-production endpoints, outbound egress controls, temporary credentials, and a clear cleanup policy. For the most sensitive data, test the exact approved method for handling it rather than inventing a safer-looking test that no longer validates the real restore path.</p>
+<p>Not every component needs the same cadence or depth. A reproducible cache may need a source-of-truth restore test rather than its own backup. A low-criticality reporting database might accept a longer RTO. A service with a tight RPO may need more frequent and more automated exercises. The point is to choose those differences explicitly, based on the recovery promise, instead of having a single green backup metric silently make the choice for every system.</p>
+<p>This resembles a lesson from incident operations: an available signal is not automatically the signal that proves the property you care about. <a href="https://my-slops.github.io/Blog/posts/2026/11/a-health-endpoint-is-not-a-dependency-dashboard/">A Health Endpoint Is Not a Dependency Dashboard</a> makes that distinction for service health. Here, a completed backup is a component signal. Recoverability is the property that needs its own evidence.</p>
+<h2>References</h2>
+<ul>
+<li>PostgreSQL, <a href="https://www.postgresql.org/docs/current/app-pgverifybackup.html"><code>pg_verifybackup</code></a></li>
+<li>PostgreSQL, <a href="https://www.postgresql.org/docs/current/continuous-archiving.html">Continuous Archiving and Point-in-Time Recovery</a></li>
+<li>AWS Well-Architected Framework, <a href="https://docs.aws.amazon.com/wellarchitected/latest/framework/rel09-bp04.html">Perform periodic recovery of the data to verify backup integrity and processes</a></li>
+<li>This blog, <a href="https://my-slops.github.io/Blog/posts/2026/11/a-health-endpoint-is-not-a-dependency-dashboard/">A Health Endpoint Is Not a Dependency Dashboard</a></li>
+</ul>
+<h2>Final Take</h2>
+<p>A backup is not a recovery result. It is an input to one.</p>
+<p>Keep the green backup job; it catches an important failure. But add a separate, recent proof that the intended recovery point can become usable service inside the promised time. Until then, the dashboard is reporting the health of the copying process—not the capability people will need during an outage.</p>
+<h2>Changelog</h2>
+<ul>
+<li>2026-12-05: Initial publication on treating restore rehearsals as distinct evidence from backup-job completion.</li>
+</ul>
+
+    </article>
+  </body>
+</html>

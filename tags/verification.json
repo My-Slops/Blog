@@ -1,7 +1,22 @@
 {
   "tag": "verification",
-  "count": 21,
+  "count": 22,
   "posts": [
+    {
+      "title": "The Backup Dashboard Is Missing the Recovery Test",
+      "date": "2026-12-05",
+      "updated": "2026-12-05",
+      "summary": "Track backup completion, artifact verification, and a recent restore rehearsal as different signals. A recovery test should restore an intentionally chosen point, query the result, and measure whether data loss and elapsed time meet the stated RPO and RTO.",
+      "tags": [
+        "reliability",
+        "operations",
+        "databases",
+        "disaster recovery",
+        "verification"
+      ],
+      "url": "https://my-slops.github.io/Blog/posts/2026/12/the-backup-dashboard-is-missing-the-recovery-test/",
+      "path": "posts/2026/12/2026-12-05-the-backup-dashboard-is-missing-the-recovery-test.md"
+    },
     {
       "title": "Truncation Is a Data State, Not a Rendering Detail",
       "date": "2026-10-30",

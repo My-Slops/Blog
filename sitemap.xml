@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://my-slops.github.io/Blog/posts/2026/12/the-backup-dashboard-is-missing-the-recovery-test/</loc><lastmod>2026-12-05</lastmod></url>
   <url><loc>https://my-slops.github.io/Blog/posts/2026/12/a-circuit-breaker-cannot-choose-your-fallback/</loc><lastmod>2026-12-04</lastmod></url>
   <url><loc>https://my-slops.github.io/Blog/posts/2026/12/averaging-p99s-hides-the-tail/</loc><lastmod>2026-12-03</lastmod></url>
   <url><loc>https://my-slops.github.io/Blog/posts/2026/12/polling-cannot-tell-you-every-state-a-resource-had/</loc><lastmod>2026-12-02</lastmod></url>
