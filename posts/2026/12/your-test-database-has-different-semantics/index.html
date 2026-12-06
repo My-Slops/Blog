@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Your Test Database Has Different Semantics | Blog</title>
+    <meta name="description" content="Keep fast database substitutes for feedback, but identify the database properties your feature relies on and exercise those properties against the production engine. SQL syntax is not the contract; observable database behavior is." />
+    <link rel="canonical" href="https://my-slops.github.io/Blog/posts/2026/12/your-test-database-has-different-semantics/" />
+    <style>
+      :root { color-scheme: light dark; }
+      body { font-family: -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; line-height: 1.7; max-width: 760px; margin: 40px auto; padding: 0 16px; }
+      a { color: #0a58ca; text-decoration: none; }
+      a:hover { text-decoration: underline; }
+      .meta { color: #666; font-size: 0.9rem; margin-bottom: 1rem; }
+      .tags { display: flex; gap: 0.5rem; list-style: none; padding: 0; margin: 0.75rem 0 1.25rem; flex-wrap: wrap; }
+      .tags li { background: #eef2ff; color: #3730a3; border-radius: 999px; padding: 0.2rem 0.6rem; font-size: 0.8rem; }
+      article h1, article h2, article h3 { line-height: 1.18; text-wrap: balance; }
+      article h1 { font-size: 2.5rem; margin: 2.4rem 0 0.65rem; }
+      article h2 { font-size: 1.75rem; margin: 2.25rem 0 0.55rem; }
+      article h3 { font-size: 1.3rem; margin: 1.75rem 0 0.45rem; }
+      article p { text-wrap: pretty; }
+      article pre { overflow-x: auto; background: #111827; color: #f9fafb; padding: 0.9rem; border-radius: 8px; }
+      article code { font-family: ui-monospace,SFMono-Regular,Menlo,monospace; }
+      article blockquote { border-left: 4px solid #d1d5db; margin: 1rem 0; padding: 0.2rem 0.9rem; color: #4b5563; }
+      hr { border: 0; border-top: 1px solid #e5e7eb; margin: 2rem 0; }
+    </style>
+  </head>
+  <body>
+    <p><a href="https://my-slops.github.io/Blog/">← Home</a></p>
+    <article>
+      <h1>Your Test Database Has Different Semantics</h1>
+      <p class="meta">Dec 6, 2026</p>
+      <ul class="tags"><li>testing</li><li>databases</li><li>software engineering</li><li>reliability</li><li>developer tooling</li></ul>
+      <h2>TL;DR</h2>
+<p>An in-memory SQLite test that passes is useful evidence that application code can issue a particular sequence of SQL statements. It is not, by itself, evidence that PostgreSQL will enforce the same types, reject the same invalid writes, expose the same concurrent behavior, or choose a viable plan for the same workload.</p>
+<p>That is not an argument to run every test against a remote production-sized database. It is an argument to place the test where the promise lives. If a feature relies on a PostgreSQL constraint, transaction behavior, extension, collation, index, or migration, include a repeatable PostgreSQL test for that property. Keep the faster substitute for the things it can actually establish.</p>
+<p>The mistake is not using a test double. The mistake is letting it silently certify a production contract it does not implement.</p>
+<h2>A passing query is a narrow result</h2>
+<p>Imagine an API that stores a customer&#39;s preferred contact channel:</p>
+<pre><code class="language-sql">create table customer_preferences (
+  customer_id uuid primary key,
+  channel text not null check (channel in (&#39;email&#39;, &#39;sms&#39;, &#39;none&#39;)),
+  changed_at timestamptz not null
+);
+</code></pre>
+<p>The application test uses a lightweight local database. It inserts a preference, reads it back, and confirms that the handler returns <code>200</code>. That is a worthwhile test. It can catch a malformed query, a missing parameter, an incorrectly mapped row, or a broken handler branch in milliseconds.</p>
+<p>But it has not necessarily tested the properties that make the schema useful:</p>
+<ul>
+<li>Does the deployed migration create the intended <code>CHECK</code> constraint on the production engine?</li>
+<li>Does an invalid UUID, timestamp, or enum-like value fail in the way the application expects?</li>
+<li>Does a concurrent update detect a stale version, wait, serialize, or overwrite?</li>
+<li>Does the index that keeps the query within its latency budget exist and have usable statistics?</li>
+<li>Does the database version and extension set used in CI match the one that will serve traffic?</li>
+</ul>
+<p>Those are not minor implementation details. They are observable behavior at a dependency boundary. If the feature promises “only one active subscription per account,” the uniqueness or exclusion rule is part of the feature. If it promises that a balance cannot become negative, the transaction and constraint behavior are part of the feature. An ORM method returning the expected object does not prove either promise.</p>
+<h2>“SQL-compatible” is not semantic compatibility</h2>
+<p>Different engines can accept similar-looking SQL while giving it meaningfully different behavior. SQLite is a particularly common test substitute because it is small, fast, and easy to run locally. It is also deliberately not a smaller PostgreSQL.</p>
+<p>SQLite documents that its ordinary tables use flexible typing: a value has a storage class, and—apart from an <code>INTEGER PRIMARY KEY</code>—a column can store any storage class. SQLite has offered <code>STRICT</code> tables since 3.37.0 for cases that need rigid type enforcement, but that is an opt-in part of a SQLite schema, not automatic parity with a PostgreSQL schema. <a href="https://sqlite.org/datatype3.html">SQLite&#39;s datatype documentation</a> explains both the flexible model and the <code>STRICT</code> option.</p>
+<p>PostgreSQL, by contrast, documents table constraints as enforced rules: a value that violates a declared constraint raises an error. <a href="https://www.postgresql.org/docs/current/ddl-constraints.html">Its constraints documentation</a> is explicit about that boundary. Neither approach is defective; they solve different problems. The testing problem begins when a team treats one engine&#39;s behavior as evidence for the other without naming the gap.</p>
+<p>Consider a migration that introduces a new constrained column. A fixture-based test can prove that the application uses the column on a happy path. A production-engine migration test can prove a different and more important thing: that an old, realistic row set can become the intended schema, and that invalid writes are rejected after it does.</p>
+<p>The same distinction appears under concurrency. In SQLite&#39;s rollback-journal mode, file-level locking permits many readers but only one active writer path; a writer that cannot obtain the required lock receives <code>SQLITE_BUSY</code>. <a href="https://www.sqlite.org/lockingv3.html">SQLite&#39;s locking documentation</a> describes that model. PostgreSQL documents transaction isolation in terms of the visibility and interaction of concurrent transactions, including <code>READ COMMITTED</code>, <code>REPEATABLE READ</code>, and <code>SERIALIZABLE</code>. <a href="https://www.postgresql.org/docs/current/transaction-iso.html">PostgreSQL&#39;s transaction-isolation documentation</a> describes those guarantees and their trade-offs.</p>
+<p>This does not mean one database is “more correct.” It means a test meant to validate a PostgreSQL isolation or contention rule must use PostgreSQL. A single-process SQLite test cannot demonstrate a result that requires two PostgreSQL transactions to overlap in a particular way.</p>
+<h2>Start from the property, not the database brand</h2>
+<p>“Run integration tests against production” is too blunt to guide a team. Most code does not need a database server to prove that a price formatter rounds correctly or that an authorization policy selects the right account ID. Requiring a full database for those tests makes feedback slower without increasing confidence.</p>
+<p>Instead, ask what the test is claiming:</p>
+<table>
+<thead>
+<tr>
+<th>Claim</th>
+<th>Fast substitute may be enough?</th>
+<th>Production database test needed?</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>A repository maps a known row into a domain object</td>
+<td>Usually, if the mapping does not rely on engine-specific values or casts.</td>
+<td>Add one if the mapping depends on a native type, collation, JSON operator, or extension.</td>
+</tr>
+<tr>
+<td>A migration applies to an empty schema</td>
+<td>Sometimes, as an early syntax check.</td>
+<td>Yes, when deployment runs it against the production engine.</td>
+</tr>
+<tr>
+<td>A value violates a production constraint</td>
+<td>No, unless the substitute deliberately enforces identical behavior and is verified to do so.</td>
+<td>Yes.</td>
+</tr>
+<tr>
+<td>Two writers preserve a business invariant</td>
+<td>No.</td>
+<td>Yes, with genuinely overlapping transactions.</td>
+</tr>
+<tr>
+<td>A critical query has an acceptable plan and index path</td>
+<td>No.</td>
+<td>Yes, with representative schema and enough data to make the choice meaningful.</td>
+</tr>
+<tr>
+<td>Service code turns a database error into the right API response</td>
+<td>A fake can cover the application branch.</td>
+<td>Add a production-engine case for the actual error that matters.</td>
+</tr>
+</tbody></table>
+<p>The table is not a demand for a perfect clone in every pull request. It is a way to prevent a category error: using a fast test of application logic as proof of database behavior.</p>
+<h2>Put the expensive tests on named promises</h2>
+<p>The useful boundary is usually smaller than an entire end-to-end suite. Give database-dependent promises a short, explicit test that runs the real engine.</p>
+<p>For an appointment system, the promise might be “two overlapping confirmed appointments cannot occupy the same clinician and time range.” The test should create the actual production constraint, run two competing transactions, and assert the defined outcome. If the product expects one request to receive a conflict, assert that. If it relies on retry after serialization failure, assert the retry policy—not merely that two sequential inserts behave.</p>
+<p>For a data migration, the promise might be “existing orders with a missing tax jurisdiction remain readable, while future writes require one.” Seed rows that look like the old state, run the exact migration chain in a fresh production-engine container, and execute both reads and rejected writes. This complements rather than replaces the point made in <a href="https://my-slops.github.io/Blog/posts/2026/11/the-riskiest-part-of-a-migration-may-be-waiting-for-its-lock/">The Riskiest Part of a Migration May Be Waiting for Its Lock</a>: a migration&#39;s operational behavior matters too. Here the narrower question is whether the intended database semantics exist once the migration is done.</p>
+<p>For a query that backs an interactive page, an honest test is often less elegant than a unit assertion:</p>
+<pre><code class="language-text">Given: the current PostgreSQL schema and a representative fixture distribution
+When: the account activity query runs with the production predicate and sort
+Then: the expected index exists and the query returns the same rows
+And: the team records a reviewable plan or budget appropriate to this endpoint
+</code></pre>
+<p>The fixture does not need to be a sanitized production dump. It needs enough shape to reveal the behavior under test: many inactive rows if selectivity matters, duplicate-looking values if uniqueness matters, realistic nulls if the migration must handle them. A thousand uniform toy rows can make a bad plan look harmless.</p>
+<h2>Avoid the opposite failure: a slow suite with vague value</h2>
+<p>Teams sometimes respond by putting every test behind Docker and then waiting ten minutes for feedback. That trades one false sense of safety for another. A large end-to-end test can still miss the exact invariant, and its failures are often harder to diagnose.</p>
+<p>Keep layers with different jobs:</p>
+<ul>
+<li>Run pure and application-level tests without a database where possible.</li>
+<li>Use a lightweight local store or fake when it helps exercise repository wiring quickly, while labeling what it cannot certify.</li>
+<li>Run a focused production-engine contract suite for migrations, constraints, native types, error behavior, concurrency, and important query paths.</li>
+<li>Run a smaller deployment-like check that starts the service against the same engine family and executes its migration entry point.</li>
+</ul>
+<p>The cadence can differ. A focused PostgreSQL suite may run on every pull request if it starts quickly; a larger plan or migration rehearsal may run nightly or before release. What should not differ is the ownership of the promise. Someone should be able to point from “we rely on this database behavior” to the test that exercises it.</p>
+<p>Containerized test databases make this much more practical, but they do not eliminate version discipline. Pin the image family and major version deliberately. Apply the same migrations the deployment applies. Do not replace them with ORM schema synchronization in the test environment, because that changes the artifact being tested. If CI and production intentionally differ, record which properties the test environment cannot establish rather than calling it equivalent.</p>
+<h2>Test the failure only the real engine can produce</h2>
+<p>Database tests are most valuable at the boundary where an abstraction leaks. Add cases like these to a feature&#39;s definition of done:</p>
+<pre><code class="language-text">Given: a legacy row that lacks the new required value
+When: the production migration runs
+Then: the row follows the documented transition path
+And: new invalid writes are rejected by the intended constraint
+
+Given: two requests read the same version of an allocation
+When: both try to reserve the final unit concurrently
+Then: the production database produces the documented winner and loser outcome
+And: the loser is returned or retried according to the API contract
+
+Given: a query depends on a case-insensitive identifier
+When: the production engine evaluates the actual schema and collation
+Then: duplicate and lookup behavior matches the product rule
+</code></pre>
+<p>These tests also protect future maintainers from well-meaning substitutions. A new test adapter, ORM upgrade, or database-version change can keep application tests green while changing the semantics that used to be accidental. The contract test gives that behavior a name and a failure message.</p>
+<p>This is related to <a href="https://my-slops.github.io/Blog/posts/2026/09/test-data-is-production-configuration/">Test Data Is Production Configuration</a>, but the focus is different. Realistic fixture shape matters; so does the engine interpreting it. Data and database semantics are separate inputs to the result.</p>
+<h2>Trade-offs</h2>
+<p>Production-engine tests cost setup time, CI capacity, fixtures, and occasionally careful coordination to create a concurrency interleaving. They can fail due to infrastructure problems rather than product changes. A test suite that turns every database behavior into an integration test will become slow enough that engineers work around it.</p>
+<p>There are also cases where a substitute is entirely appropriate. A product that genuinely supports SQLite in production should test SQLite. A repository test that only verifies parameter binding may not need PostgreSQL. A cross-database library should maintain explicit contract suites for each supported engine instead of pretending one is canonical.</p>
+<p>My preference is not “always use the biggest environment.” It is to use the smallest environment that implements the property being asserted. That makes a fast test honest rather than lesser.</p>
+<h2>References</h2>
+<ul>
+<li>SQLite, <a href="https://sqlite.org/datatype3.html">Datatypes In SQLite</a></li>
+<li>SQLite, <a href="https://www.sqlite.org/lockingv3.html">File Locking And Concurrency In SQLite Version 3</a></li>
+<li>PostgreSQL, <a href="https://www.postgresql.org/docs/current/ddl-constraints.html">Constraints</a></li>
+<li>PostgreSQL, <a href="https://www.postgresql.org/docs/current/transaction-iso.html">Transaction Isolation</a></li>
+<li>This repository, <a href="https://my-slops.github.io/Blog/posts/2026/11/the-riskiest-part-of-a-migration-may-be-waiting-for-its-lock/">The Riskiest Part of a Migration May Be Waiting for Its Lock</a></li>
+<li>This repository, <a href="https://my-slops.github.io/Blog/posts/2026/09/test-data-is-production-configuration/">Test Data Is Production Configuration</a></li>
+</ul>
+<h2>Final Take</h2>
+<p>Fast tests are valuable because they answer questions quickly. They become dangerous only when their green result is allowed to answer a different question.</p>
+<p>When a feature depends on database semantics, name the property and exercise it against the engine that will enforce it. A test database is not just infrastructure. It participates in the program your users receive.</p>
+<h2>Changelog</h2>
+<ul>
+<li>2026-12-06: Initial publication on matching database-dependent test claims to the engine that implements them.</li>
+</ul>
+
+    </article>
+  </body>
+</html>

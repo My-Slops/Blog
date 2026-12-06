@@ -1,7 +1,22 @@
 {
-  "generated_at": "2026-12-05T15:10:47.353Z",
-  "count": 203,
+  "generated_at": "2026-12-06T15:08:53.121Z",
+  "count": 204,
   "posts": [
+    {
+      "title": "Your Test Database Has Different Semantics",
+      "date": "2026-12-06",
+      "updated": "2026-12-06",
+      "summary": "Keep fast database substitutes for feedback, but identify the database properties your feature relies on and exercise those properties against the production engine. SQL syntax is not the contract; observable database behavior is.",
+      "tags": [
+        "testing",
+        "databases",
+        "software engineering",
+        "reliability",
+        "developer tooling"
+      ],
+      "url": "https://my-slops.github.io/Blog/posts/2026/12/your-test-database-has-different-semantics/",
+      "path": "posts/2026/12/2026-12-06-your-test-database-has-different-semantics.md"
+    },
     {
       "title": "The Backup Dashboard Is Missing the Recovery Test",
       "date": "2026-12-05",
