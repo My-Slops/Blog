@@ -1,7 +1,22 @@
 {
   "tag": "testing",
-  "count": 11,
+  "count": 12,
   "posts": [
+    {
+      "title": "A Pooled Database Connection Is Not a Fresh Session",
+      "date": "2026-12-07",
+      "updated": "2026-12-07",
+      "summary": "Treat checkout from a database pool as an ownership transfer of existing server state. Use transaction-scoped settings where possible, reset the right state when returning a connection, and test consecutive borrowers on the same backend.",
+      "tags": [
+        "databases",
+        "reliability",
+        "software architecture",
+        "testing",
+        "developer tooling"
+      ],
+      "url": "https://my-slops.github.io/Blog/posts/2026/12/a-pooled-database-connection-is-not-a-fresh-session/",
+      "path": "posts/2026/12/2026-12-07-a-pooled-database-connection-is-not-a-fresh-session.md"
+    },
     {
       "title": "Your Test Database Has Different Semantics",
       "date": "2026-12-06",

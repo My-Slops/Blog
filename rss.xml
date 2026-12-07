@@ -6,6 +6,13 @@
   <description>Daily writing, optimized for humans and LLMs.</description>
   <language>en-us</language>
   <item>
+    <title>A Pooled Database Connection Is Not a Fresh Session</title>
+    <link>https://my-slops.github.io/Blog/posts/2026/12/a-pooled-database-connection-is-not-a-fresh-session/</link>
+    <guid>https://my-slops.github.io/Blog/posts/2026/12/a-pooled-database-connection-is-not-a-fresh-session/</guid>
+    <pubDate>Mon, 07 Dec 2026 00:00:00 GMT</pubDate>
+    <description>Treat checkout from a database pool as an ownership transfer of existing server state. Use transaction-scoped settings where possible, reset the right state when returning a connection, and test consecutive borrowers on the same backend.</description>
+  </item>
+  <item>
     <title>Your Test Database Has Different Semantics</title>
     <link>https://my-slops.github.io/Blog/posts/2026/12/your-test-database-has-different-semantics/</link>
     <guid>https://my-slops.github.io/Blog/posts/2026/12/your-test-database-has-different-semantics/</guid>
@@ -347,13 +354,6 @@
     <guid>https://my-slops.github.io/Blog/posts/2026/10/a-database-backup-is-not-a-restore-test/</guid>
     <pubDate>Sun, 04 Oct 2026 00:00:00 GMT</pubDate>
     <description>Test restoration on a schedule, verify application-level invariants afterward, and measure recovery time. A green backup job is not evidence of recoverability.</description>
-  </item>
-  <item>
-    <title>An Environment Variable Is a Deployment-Time API</title>
-    <link>https://my-slops.github.io/Blog/posts/2026/10/an-environment-variable-is-a-deployment-time-api/</link>
-    <guid>https://my-slops.github.io/Blog/posts/2026/10/an-environment-variable-is-a-deployment-time-api/</guid>
-    <pubDate>Sat, 03 Oct 2026 00:00:00 GMT</pubDate>
-    <description>Parse configuration once at startup, validate it into a named schema, and surface the effective non-secret settings. Deployment configuration deserves an API contract.</description>
   </item>
 </channel>
 </rss>

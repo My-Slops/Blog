@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>A Pooled Database Connection Is Not a Fresh Session | Blog</title>
+    <meta name="description" content="Treat checkout from a database pool as an ownership transfer of existing server state. Use transaction-scoped settings where possible, reset the right state when returning a connection, and test consecutive borrowers on the same backend." />
+    <link rel="canonical" href="https://my-slops.github.io/Blog/posts/2026/12/a-pooled-database-connection-is-not-a-fresh-session/" />
+    <style>
+      :root { color-scheme: light dark; }
+      body { font-family: -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; line-height: 1.7; max-width: 760px; margin: 40px auto; padding: 0 16px; }
+      a { color: #0a58ca; text-decoration: none; }
+      a:hover { text-decoration: underline; }
+      .meta { color: #666; font-size: 0.9rem; margin-bottom: 1rem; }
+      .tags { display: flex; gap: 0.5rem; list-style: none; padding: 0; margin: 0.75rem 0 1.25rem; flex-wrap: wrap; }
+      .tags li { background: #eef2ff; color: #3730a3; border-radius: 999px; padding: 0.2rem 0.6rem; font-size: 0.8rem; }
+      article h1, article h2, article h3 { line-height: 1.18; text-wrap: balance; }
+      article h1 { font-size: 2.5rem; margin: 2.4rem 0 0.65rem; }
+      article h2 { font-size: 1.75rem; margin: 2.25rem 0 0.55rem; }
+      article h3 { font-size: 1.3rem; margin: 1.75rem 0 0.45rem; }
+      article p { text-wrap: pretty; }
+      article pre { overflow-x: auto; background: #111827; color: #f9fafb; padding: 0.9rem; border-radius: 8px; }
+      article code { font-family: ui-monospace,SFMono-Regular,Menlo,monospace; }
+      article blockquote { border-left: 4px solid #d1d5db; margin: 1rem 0; padding: 0.2rem 0.9rem; color: #4b5563; }
+      hr { border: 0; border-top: 1px solid #e5e7eb; margin: 2rem 0; }
+    </style>
+  </head>
+  <body>
+    <p><a href="https://my-slops.github.io/Blog/">← Home</a></p>
+    <article>
+      <h1>A Pooled Database Connection Is Not a Fresh Session</h1>
+      <p class="meta">Dec 7, 2026</p>
+      <ul class="tags"><li>databases</li><li>reliability</li><li>software architecture</li><li>testing</li><li>developer tooling</li></ul>
+      <h2>TL;DR</h2>
+<p>A database connection pool does not hand each request a blank database. It hands it a live server session that may have executed somebody else&#39;s commands moments ago.</p>
+<p>That distinction matters whenever application code changes session state: a timeout, time zone, <code>search_path</code>, role, temporary table, prepared statement, listener, or advisory lock. PostgreSQL&#39;s ordinary <code>SET</code> persists for the session after its transaction commits. If a pool returns that session to circulation without a reset, a later and unrelated borrower can inherit the change.</p>
+<p>Prefer the smallest lifetime that matches the requirement. Put request-specific settings in an explicit transaction with <code>SET LOCAL</code>; make connection initialization and reset behavior a deliberate part of pool configuration; and test two logical borrowers on one physical backend. A pool is a capacity mechanism, but it is also a state-reuse mechanism.</p>
+<h2>The timeout that belonged to yesterday&#39;s request</h2>
+<p>Imagine an endpoint that runs a best-effort administrative report. To avoid tying up the database, its handler executes:</p>
+<pre><code class="language-sql">set statement_timeout = &#39;200ms&#39;;
+select * from expensive_report(...);
+</code></pre>
+<p>The query finishes and the client returns its connection to the pool. A normal customer request later checks out the same PostgreSQL backend and runs a query that legitimately needs 300 milliseconds. It now fails with a timeout chosen for the report.</p>
+<p>Nothing needs to be concurrently wrong for this to happen. The report made a session-scoped change, and the next request reused that session.</p>
+<p>PostgreSQL documents <code>SET</code> as affecting the current session. If it is committed inside a transaction, its effect remains until the session ends or another <code>SET</code> overrides it. <a href="https://www.postgresql.org/docs/current/sql-set.html"><code>SET LOCAL</code></a>, by contrast, lasts only through the current transaction and is undone by either <code>COMMIT</code> or <code>ROLLBACK</code>.</p>
+<p>The safer version therefore has a boundary the database can enforce:</p>
+<pre><code class="language-sql">begin;
+set local statement_timeout = &#39;200ms&#39;;
+select * from expensive_report(...);
+commit;
+</code></pre>
+<p><code>SET LOCAL</code> outside a transaction is not a substitute: PostgreSQL warns and the setting has no useful lasting effect because the implicit transaction has already ended. The transaction in the example is doing more than grouping commands. It gives the setting an owner and an expiration point.</p>
+<h2>A session is more than its current query</h2>
+<p>It is easy to miss this because most application code uses a connection as if it were a stateless RPC channel: acquire, query, release. PostgreSQL backends are sessions with state that survives a successful statement. Configuration is only one category.</p>
+<table>
+<thead>
+<tr>
+<th>State left behind</th>
+<th>A later borrower can observe or suffer</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>statement_timeout</code>, <code>TimeZone</code>, or <code>search_path</code></td>
+<td>Different failure timing, date interpretation, or object resolution.</td>
+</tr>
+<tr>
+<td>Temporary tables and <code>ON COMMIT</code> behavior</td>
+<td>A name collision or unexpected data/object lifetime.</td>
+</tr>
+<tr>
+<td>Prepared statements and cached plans</td>
+<td>A driver- or pool-specific reuse assumption that may not hold after a topology change.</td>
+</tr>
+<tr>
+<td><code>LISTEN</code> registrations or advisory locks</td>
+<td>A notification or lock associated with work that has already ended at the application layer.</td>
+</tr>
+<tr>
+<td>Session authorization or role-related settings</td>
+<td>A serious authorization boundary if the application assumes each checkout starts as the base identity.</td>
+</tr>
+</tbody></table>
+<p>This is not an argument that every one of those features is unsafe. A dedicated connection can intentionally hold a listener. A worker may intentionally keep prepared statements. The failure is leaving the lifetime implicit, then treating a checkout as if it created a new session.</p>
+<p>PostgreSQL supplies <a href="https://www.postgresql.org/docs/current/sql-discard.html"><code>DISCARD ALL</code></a> for a full reset: it closes cursors, resets configuration and session authorization, deallocates prepared statements, unregisters listeners, releases advisory locks, and discards temporary state. It cannot run inside a transaction, and it is not free. Those details make it a useful reset boundary—not a command to scatter after every query.</p>
+<h2>The pool&#39;s promise determines the remedy</h2>
+<p>There are three different designs that are often collapsed into “we use pooling.” They give different guarantees.</p>
+<p><strong>A long-lived application pool</strong> keeps a database session attached to a process but lends it to many operations. Here, the application or pool needs a checkout/return contract. It might issue a reset before reuse, destroy a connection after a suspected state leak, or forbid non-transactional session changes in ordinary request code.</p>
+<p><strong>Session pooling</strong> keeps a backend attached to one client connection for that client&#39;s lifetime. The client can use session features, but the pool must still clean up before reassigning the backend to a different client.</p>
+<p><strong>Transaction pooling</strong> assigns a backend only for a transaction, then may use a different backend for the next transaction. This makes transaction-scoped state a natural fit, but it is not a transparent performance switch. PgBouncer&#39;s <a href="https://www.pgbouncer.org/features.html">feature map</a> explicitly marks session <code>SET</code>/<code>RESET</code>, <code>LISTEN</code>, <code>PREPARE</code>, session-level advisory locks, and several temporary-table patterns as unsupported in transaction pooling. An application relying on one of them needs a different design, a dedicated connection, or session pooling.</p>
+<p>The practical question is not “which pool has the best defaults?” It is: <em>which database state is allowed to cross this release boundary, and who removes the rest?</em></p>
+<p>For most request handling, a compact policy works well:</p>
+<ol>
+<li>Set invariant connection properties at creation time, in one place.</li>
+<li>Use an explicit transaction plus <code>SET LOCAL</code> for per-operation configuration, tenant context, or a bounded timeout.</li>
+<li>Reserve session features for code that holds a dedicated connection and owns its cleanup.</li>
+<li>Configure or implement a reset-on-return path for state that cannot be made transactional.</li>
+</ol>
+<p>The exact reset query depends on the pool and driver. Some pools deliberately reset connections; some only do so in particular modes; some leave the choice to the caller. Verify the behavior in the version and mode actually deployed. Do not infer it from the fact that a local test used a new connection every time.</p>
+<h2>Put request identity inside a transaction</h2>
+<p>The authorization case deserves more care than a reporting timeout. Some PostgreSQL applications put an application identity in a custom setting and let row-level security policies read it. That can be reasonable, but a session-scoped identity is the wrong default for a multiplexed request path.</p>
+<p>The desired contract is closer to this pseudocode:</p>
+<pre><code class="language-text">begin transaction
+set local app.current_tenant = authenticated_tenant_id
+run only queries that enforce the tenant predicate or RLS policy
+commit or rollback
+release connection
+</code></pre>
+<p>The important property is that the database&#39;s transaction outcome removes the identity even on an error path. Relying on application code to issue a compensating <code>RESET</code> is fragile: an exception, cancellation, timeout, or early return is exactly where cleanup is most likely to be skipped.</p>
+<p>This does not magically make authorization correct. The setting must still come from authenticated server-side context, not a client header; every relevant query and policy must use it correctly; and background work needs its own explicit identity. But transaction-scoping prevents one completed request from silently donating its identity to the next borrower.</p>
+<p>The same pattern applies to <code>search_path</code>, lock and statement timeouts, read-only mode, and other behavior chosen for a particular operation. A scope that ends in the database is more reliable than a cleanup convention maintained in every application branch.</p>
+<h2>Test two borrowers, not one happy query</h2>
+<p>Most database tests acquire a connection, run an assertion, and close the test. That does not exercise the failure boundary. Add a test that makes reuse observable.</p>
+<p>For a PostgreSQL-backed service, the shape can be as small as this:</p>
+<pre><code class="language-text">Given: a pool with exactly one available physical connection
+When: request A checks it out, records pg_backend_pid(), and sets a request-specific value
+And: request A commits and releases the connection
+Then: request B checks it out and receives the same pg_backend_pid()
+And: request B observes the documented baseline, not request A&#39;s value
+</code></pre>
+<p>For a timeout, request B can <code>SHOW statement_timeout</code>. For a tenant setting, it can call <code>current_setting(&#39;app.current_tenant&#39;, true)</code> and expect no value before its own transaction establishes one. For temporary objects, it can assert their absence. The purpose is not to assert that every backend state has been erased in every test; it is to turn the pool&#39;s cleanup promise into an executable boundary.</p>
+<p>Use a test configuration that actually permits reuse. A pool with many connections or a test runner that recreates the database client for each case can make the test pass while never exercising the shared session. <code>pg_backend_pid()</code> is a useful diagnostic here because it identifies the server process, not merely the application-side client object.</p>
+<p>Also test the unhappy exit. Force the first operation to throw after setting its scoped value and before its ordinary cleanup. If the value was <code>SET LOCAL</code> inside the transaction, a rollback should restore the baseline. If the design depends on a pool reset hook, the test should establish that the hook still runs after the error path.</p>
+<p>This is the same testing boundary discussed in <a href="https://my-slops.github.io/Blog/posts/2026/12/your-test-database-has-different-semantics/">Your Test Database Has Different Semantics</a>: use the engine and execution model that implements the promise. A fake connection cannot demonstrate how a real server session behaves after reuse.</p>
+<h2>Resetting everything has a cost</h2>
+<p>The strongest counterargument is practical: a full reset can remove useful prepared statements and temporary state, add round trips, and make a fast pool slower. That is real. A blanket <code>DISCARD ALL</code> after every operation can be an unnecessarily expensive answer to a smaller problem.</p>
+<p>That is why I prefer scopes over scrubbing when possible. <code>SET LOCAL</code> has a narrow, well-defined cleanup cost because the transaction already defines the operation. A dedicated listener connection needs no aggressive per-request reset because its session state is intentional and it is not lent to arbitrary requests. A transaction pool can increase connection efficiency, but only after its feature restrictions are compatible with the application.</p>
+<p>The wrong trade-off is optimizing reset overhead by leaving state ownership unspecified. If a setting is expensive to clean up, that is evidence that it may not belong on the shared request path in the first place.</p>
+<h2>References</h2>
+<ul>
+<li>PostgreSQL, <a href="https://www.postgresql.org/docs/current/sql-set.html"><code>SET</code></a></li>
+<li>PostgreSQL, <a href="https://www.postgresql.org/docs/current/sql-discard.html"><code>DISCARD</code></a></li>
+<li>PostgreSQL, <a href="https://www.postgresql.org/docs/current/runtime-config-client.html">Client Connection Defaults</a></li>
+<li>PgBouncer, <a href="https://www.pgbouncer.org/features.html">Feature compatibility by pooling mode</a></li>
+<li>This blog, <a href="https://my-slops.github.io/Blog/posts/2026/11/a-full-connection-pool-is-an-admission-decision-you-did-not-make/">A Full Connection Pool Is an Admission Decision You Did Not Make</a></li>
+<li>This blog, <a href="https://my-slops.github.io/Blog/posts/2026/12/your-test-database-has-different-semantics/">Your Test Database Has Different Semantics</a></li>
+</ul>
+<h2>Final Take</h2>
+<p>Returning a connection to a pool is not the end of a session. It is the moment another operation may inherit it.</p>
+<p>Treat session state as a resource with an owner, a scope, and a cleanup boundary. When a request needs a different database setting, make that difference expire with the transaction or prove that the pool restores the baseline. Otherwise, a connection pool is quietly coupling requests that the application believes are independent.</p>
+<h2>Changelog</h2>
+<ul>
+<li>2026-12-07: Initial publication on database session state and connection-pool reuse.</li>
+</ul>
+
+    </article>
+  </body>
+</html>
