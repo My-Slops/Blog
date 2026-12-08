@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Certificate Renewal Has a Last Mile | Blog</title>
+    <meta name="description" content="Certificate automation is incomplete until the intended SNI endpoint presents the expected leaf certificate. Separate issuance, deployment, process reload, and external verification—and measure each one." />
+    <link rel="canonical" href="https://my-slops.github.io/Blog/posts/2026/12/certificate-renewal-has-a-last-mile/" />
+    <style>
+      :root { color-scheme: light dark; }
+      body { font-family: -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; line-height: 1.7; max-width: 760px; margin: 40px auto; padding: 0 16px; }
+      a { color: #0a58ca; text-decoration: none; }
+      a:hover { text-decoration: underline; }
+      .meta { color: #666; font-size: 0.9rem; margin-bottom: 1rem; }
+      .tags { display: flex; gap: 0.5rem; list-style: none; padding: 0; margin: 0.75rem 0 1.25rem; flex-wrap: wrap; }
+      .tags li { background: #eef2ff; color: #3730a3; border-radius: 999px; padding: 0.2rem 0.6rem; font-size: 0.8rem; }
+      article h1, article h2, article h3 { line-height: 1.18; text-wrap: balance; }
+      article h1 { font-size: 2.5rem; margin: 2.4rem 0 0.65rem; }
+      article h2 { font-size: 1.75rem; margin: 2.25rem 0 0.55rem; }
+      article h3 { font-size: 1.3rem; margin: 1.75rem 0 0.45rem; }
+      article p { text-wrap: pretty; }
+      article pre { overflow-x: auto; background: #111827; color: #f9fafb; padding: 0.9rem; border-radius: 8px; }
+      article code { font-family: ui-monospace,SFMono-Regular,Menlo,monospace; }
+      article blockquote { border-left: 4px solid #d1d5db; margin: 1rem 0; padding: 0.2rem 0.9rem; color: #4b5563; }
+      hr { border: 0; border-top: 1px solid #e5e7eb; margin: 2rem 0; }
+    </style>
+  </head>
+  <body>
+    <p><a href="https://my-slops.github.io/Blog/">← Home</a></p>
+    <article>
+      <h1>Certificate Renewal Has a Last Mile</h1>
+      <p class="meta">Dec 8, 2026</p>
+      <ul class="tags"><li>security</li><li>reliability</li><li>operations</li><li>infrastructure</li><li>testing</li></ul>
+      <h2>TL;DR</h2>
+<p>Getting a new TLS certificate is not the same as serving it. A renewal job can succeed while a reverse proxy still holds the old certificate in memory, one node never receives the new files, a load balancer terminates TLS somewhere else, or a CDN is the endpoint clients actually reach.</p>
+<p>Treat renewal as a deployment pipeline with four separate facts: a new certificate was issued, the intended termination points received it, their TLS configuration reloaded it, and a fresh handshake at each public endpoint presents it. The last fact is the one users and expiry monitors can observe.</p>
+<p>Do not declare success from a file timestamp, a successful ACME command, or a green deployment hook. Record the expected leaf certificate&#39;s serial number or SHA-256 fingerprint, probe with the real server name, and keep checking until the rollout window closes or every intended endpoint has converged.</p>
+<h2>A successful renewal can leave the old certificate live</h2>
+<p>Suppose <code>api.example.com</code> is served by three proxy Pods behind a load balancer. A renewal agent writes a replacement certificate to its local volume at 09:00. Its job exits successfully. An alert based on the certificate file&#39;s expiry date goes green.</p>
+<p>At 09:15, clients can still receive the old certificate for several ordinary reasons:</p>
+<ul>
+<li>the proxy loaded its certificate when it started and was never reloaded;</li>
+<li>only one replica sees the renewed secret or mounted directory;</li>
+<li>the public load balancer, ingress controller, or CDN terminates TLS before traffic reaches the proxy; or</li>
+<li>a rollout updated some endpoints but left a stale instance in the serving pool.</li>
+</ul>
+<p>None of those states contradicts a successful issuance job. They answer different questions.</p>
+<table>
+<thead>
+<tr>
+<th>Evidence</th>
+<th>What it proves</th>
+<th>What it does not prove</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Certificate authority or ACME client reports success</td>
+<td>A certificate artifact was issued.</td>
+<td>A workload received or serves it.</td>
+</tr>
+<tr>
+<td>The PEM file on one host has a new expiry date</td>
+<td>That host can read a new artifact.</td>
+<td>The active TLS process has reloaded it.</td>
+</tr>
+<tr>
+<td>A reload hook returned zero</td>
+<td>A reload was requested or reported successful.</td>
+<td>Every serving replica changed over.</td>
+</tr>
+<tr>
+<td>A new external TLS handshake shows the expected leaf certificate</td>
+<td>That route and selected endpoint served the expected certificate for that handshake.</td>
+<td>Other termination points or already-established connections have changed.</td>
+</tr>
+</tbody></table>
+<p>This is not an argument against automated renewal. It is an argument against treating acquisition as the end of the operation. Certbot itself distinguishes renewal from deployment: its <code>--deploy-hook</code> is the command intended to run after a certificate was actually renewed. That hook is an important handoff, not the final observation. <a href="https://eff-certbot.readthedocs.io/en/stable/using.html">Certbot&#39;s user guide</a> explicitly warns that a successful <code>renew</code> exit status can also mean renewal was not necessary.</p>
+<h2>The certificate is part of a new handshake</h2>
+<p>The certificate a client sees is selected during TLS authentication. In TLS 1.3, the server&#39;s <code>Certificate</code> message conveys its certificate chain during the handshake. <a href="https://datatracker.ietf.org/doc/html/rfc8446#section-4.4.2">RFC 8446, section 4.4.2</a> makes that boundary explicit.</p>
+<p>That has two practical consequences.</p>
+<p>First, verify the certificate through a new connection. Looking at an old browser tab, an existing HTTP/2 connection, or a long-lived WebSocket cannot demonstrate what a new client handshake would receive. It may still be useful to manage those connections during an emergency replacement, but that is a separate lifecycle problem.</p>
+<p>Second, use the name the client sends. A shared IP address often chooses a certificate from SNI, so probing an IP address without the hostname can test the default virtual host rather than <code>api.example.com</code>. A check that omits SNI may confidently validate the wrong endpoint.</p>
+<p>For a server-authenticated public endpoint, a small external probe can capture an observable identity:</p>
+<pre><code class="language-sh">openssl s_client \
+  -connect api.example.com:443 \
+  -servername api.example.com \
+  -showcerts \
+  -verify_return_error \
+  &lt;/dev/null 2&gt;/dev/null \
+  | openssl x509 -noout -serial -fingerprint -sha256 -enddate
+</code></pre>
+<p>Store the expected serial number or SHA-256 fingerprint from the newly issued leaf certificate, then compare it with this result. <code>openssl s_client</code> documents both <code>-servername</code> and <code>-showcerts</code>; <code>openssl x509</code> documents the serial, fingerprint, and end-date outputs. <a href="https://docs.openssl.org/master/man1/openssl-s_client/">OpenSSL: <code>s_client</code></a>, <a href="https://docs.openssl.org/master/man1/openssl-x509/">OpenSSL: <code>x509</code></a></p>
+<p>The command is a diagnostic shape, not a complete monitoring implementation. Production probes need sensible timeouts, error capture, and an explicit trust store. They also need to run from the networks that matter. A probe inside the cluster can prove an internal listener updated while an internet-facing CDN or load balancer still presents the old certificate.</p>
+<h2>Make the reload path an explicit dependency</h2>
+<p>The most common gap is assuming that updating a file updates a running process. Whether that happens depends on the TLS terminator.</p>
+<p>Some servers watch certificate files. Some require a graceful reload. Some receive secrets over a control-plane API. Some are managed load balancers where the application deployment has no direct relationship to the public certificate. Each can be sound, but each has a different deployment acknowledgment.</p>
+<p>Envoy makes the distinction concrete. Its static TLS certificates do not reload automatically; the proxy must restart or reload the listeners that reference them. Its Secret Discovery Service path, by contrast, can update referenced certificate material dynamically. <a href="https://www.envoyproxy.io/docs/envoy/latest/operations/certificates">Envoy&#39;s certificate-management documentation</a> describes both modes.</p>
+<p>The useful inventory is therefore not &quot;where is the certificate file?&quot; It is:</p>
+<pre><code class="language-text">hostname -&gt; public DNS/edge -&gt; TLS termination service -&gt; certificate source
+         -&gt; update mechanism -&gt; reload acknowledgment -&gt; external probe location
+</code></pre>
+<p>For <code>api.example.com</code>, write down every legitimate answer. If traffic can terminate at an edge CDN in one region, a cloud load balancer in another, and a fallback ingress during an incident, a single host-local file check cannot cover the service. The inventory gives the rollout a finite target set instead of an implied hope that every path sees the same bytes.</p>
+<h2>Verify convergence, not one lucky connection</h2>
+<p>One successful handshake proves one sampled route. During a rolling update, that may be enough to establish that the new certificate is <em>reachable</em> but not that it is universally served.</p>
+<p>The correct completion condition depends on the architecture:</p>
+<table>
+<thead>
+<tr>
+<th>Serving model</th>
+<th>Useful completion condition</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>One process with one listener</td>
+<td>A fresh, name-correct handshake presents the expected fingerprint after reload.</td>
+</tr>
+<tr>
+<td>A load-balanced replica set</td>
+<td>Every instance reports the new certificate through an authenticated management path, and repeated external probes no longer sample the old fingerprint.</td>
+</tr>
+<tr>
+<td>A CDN or managed load balancer</td>
+<td>The provider&#39;s deployment status is complete and probes from appropriate external regions show the expected certificate.</td>
+</tr>
+<tr>
+<td>Mutual TLS with a trust-anchor change</td>
+<td>Both sides accept the overlap set before either side begins presenting credentials that require the new trust anchor.</td>
+</tr>
+</tbody></table>
+<p>The mutual-TLS row deserves caution. Replacing a leaf certificate under an unchanged issuer is not the same operation as rotating a client or server trust anchor. A trust-anchor transition has a compatibility phase: distribute trust for old and new issuers, move issuers or leaves, prove the new path works, then remove the old trust only after its users are gone. Trying to make every participant switch at one timestamp converts clock skew, missed reloads, and offline clients into an outage.</p>
+<p>That is a case where a fingerprint-only check is insufficient. Test both directions of the authenticated connection with the old and new material during the overlap, and state the retirement condition for the old issuer. Do not infer it from the fact that the first new certificate was issued.</p>
+<h2>The verification job should fail usefully</h2>
+<p>A certificate rollout can be modeled as a short state machine:</p>
+<pre><code class="language-text">issued -&gt; distributed -&gt; reloaded -&gt; observed at termination point -&gt; converged
+</code></pre>
+<p>Treat each transition as independently fallible. That produces better failure messages than a generic &quot;certificate renewal failed.&quot;</p>
+<pre><code class="language-text">issued, but not reloaded:
+  expected fingerprint is present on disk; proxy still serves prior fingerprint
+
+reloaded, but not converged:
+  two of three regions serve the expected fingerprint; one still serves prior fingerprint
+
+unverifiable:
+  edge endpoint cannot complete a verified SNI handshake from the required probe network
+</code></pre>
+<p>Those states direct different responses. The first points to process lifecycle or secret delivery. The second points to a replica, edge distribution, or draining problem. The third might be DNS, firewall, trust-store, or routing trouble. Collapsing all three into a renewal command&#39;s exit code makes the on-call diagnosis slower precisely when certificate expiry is approaching.</p>
+<p>For an important hostname, I would alert on both certificate <em>time remaining</em> and deployment <em>convergence</em>. Expiry alerts catch the absence of a usable replacement. Convergence alerts catch the more surprising case where a replacement exists but the public path did not adopt it. They are not substitutes for each other.</p>
+<h2>Test the failure you expect to have someday</h2>
+<p>Certificate automation tends to be tested when everything is healthy: a new certificate appears, the happy-path hook runs, and a browser still loads the site. That misses the release boundary.</p>
+<p>Exercise at least one controlled renewal or non-production certificate change that verifies these cases:</p>
+<ol>
+<li>The renewal command succeeds but the reload action is disabled. The external probe must keep reporting the old identity and the run must fail at <code>reloaded</code> or <code>observed</code>, not pass on issuance.</li>
+<li>One replica retains old material. Repeated probes or per-endpoint checks must make the split visible.</li>
+<li>The expected hostname is tested through its real SNI path. A default certificate on the same IP must not count as success.</li>
+<li>A probe from the public or partner network observes the replacement, not merely an internal listener.</li>
+<li>The rollback path is known. If the new certificate, chain, or key format is rejected by a terminator, the service can return to a known-good artifact without extending the outage.</li>
+</ol>
+<p>The point is not to exercise an ACME provider for sport. It is to prove the path that turns a valid artifact into a real client handshake. This follows the same operational principle as <a href="https://my-slops.github.io/Blog/posts/2026/12/the-backup-dashboard-is-missing-the-recovery-test/">The Backup Dashboard Is Missing the Recovery Test</a>: evidence that an artifact exists is weaker than evidence that the promised recovery behavior works.</p>
+<h2>Trade-offs</h2>
+<p>External, multi-region verification adds cost and can produce transient disagreements while a legitimate rollout propagates. Requiring every endpoint to converge before a deployment is considered complete can be too strict for a deliberately gradual rotation. A certificate fingerprint may also change for expected reasons outside an emergency, so monitors need an authorized expected value or an approved issuer/validity policy rather than a hard-coded fingerprint forever.</p>
+<p>Those are reasons to define a rollout window and an expected identity set, not reasons to skip verification. A service with multiple terminating layers already has multiple places for renewal to stop halfway. The verification boundary should match that architecture.</p>
+<h2>References</h2>
+<ul>
+<li>Certbot, <a href="https://eff-certbot.readthedocs.io/en/stable/using.html">User Guide: renewal hooks and deploy hooks</a></li>
+<li>IETF, <a href="https://datatracker.ietf.org/doc/html/rfc8446#section-4.4.2">RFC 8446: The Transport Layer Security Protocol Version 1.3, section 4.4.2</a></li>
+<li>OpenSSL, <a href="https://docs.openssl.org/master/man1/openssl-s_client/"><code>s_client</code></a></li>
+<li>OpenSSL, <a href="https://docs.openssl.org/master/man1/openssl-x509/"><code>x509</code></a></li>
+<li>Envoy, <a href="https://www.envoyproxy.io/docs/envoy/latest/operations/certificates">Certificate management</a></li>
+<li>This blog, <a href="https://my-slops.github.io/Blog/posts/2026/12/the-backup-dashboard-is-missing-the-recovery-test/">The Backup Dashboard Is Missing the Recovery Test</a></li>
+</ul>
+<h2>Final Take</h2>
+<p>Certificate renewal is complete when new clients receive the certificate you intended them to receive, from the endpoint they actually use. Everything before that is necessary evidence, but it is not the public property you are trying to preserve.</p>
+<p>Treat issuance as the start of a deployment, make the reload path explicit, and verify the served identity through a fresh SNI-aware handshake until the fleet has converged.</p>
+<h2>Changelog</h2>
+<ul>
+<li>2026-12-08: Initial publication.</li>
+</ul>
+
+    </article>
+  </body>
+</html>
