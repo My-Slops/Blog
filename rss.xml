@@ -6,6 +6,13 @@
   <description>Daily writing, optimized for humans and LLMs.</description>
   <language>en-us</language>
   <item>
+    <title>Certificate Renewal Has a Last Mile</title>
+    <link>https://my-slops.github.io/Blog/posts/2026/12/certificate-renewal-has-a-last-mile/</link>
+    <guid>https://my-slops.github.io/Blog/posts/2026/12/certificate-renewal-has-a-last-mile/</guid>
+    <pubDate>Tue, 08 Dec 2026 00:00:00 GMT</pubDate>
+    <description>Certificate automation is incomplete until the intended SNI endpoint presents the expected leaf certificate. Separate issuance, deployment, process reload, and external verification—and measure each one.</description>
+  </item>
+  <item>
     <title>A Pooled Database Connection Is Not a Fresh Session</title>
     <link>https://my-slops.github.io/Blog/posts/2026/12/a-pooled-database-connection-is-not-a-fresh-session/</link>
     <guid>https://my-slops.github.io/Blog/posts/2026/12/a-pooled-database-connection-is-not-a-fresh-session/</guid>
@@ -347,13 +354,6 @@
     <guid>https://my-slops.github.io/Blog/posts/2026/10/a-concurrency-group-is-a-discard-policy/</guid>
     <pubDate>Wed, 07 Oct 2026 00:00:00 GMT</pubDate>
     <description>A concurrency group is not merely a resource limit. It defines whether later work replaces earlier work, whether an in-progress operation can be interrupted, and which commit never receives a result.</description>
-  </item>
-  <item>
-    <title>A Database Backup Is Not a Restore Test</title>
-    <link>https://my-slops.github.io/Blog/posts/2026/10/a-database-backup-is-not-a-restore-test/</link>
-    <guid>https://my-slops.github.io/Blog/posts/2026/10/a-database-backup-is-not-a-restore-test/</guid>
-    <pubDate>Sun, 04 Oct 2026 00:00:00 GMT</pubDate>
-    <description>Test restoration on a schedule, verify application-level invariants afterward, and measure recovery time. A green backup job is not evidence of recoverability.</description>
   </item>
 </channel>
 </rss>

@@ -1,7 +1,22 @@
 {
   "tag": "security",
-  "count": 22,
+  "count": 23,
   "posts": [
+    {
+      "title": "Certificate Renewal Has a Last Mile",
+      "date": "2026-12-08",
+      "updated": "2026-12-08",
+      "summary": "Certificate automation is incomplete until the intended SNI endpoint presents the expected leaf certificate. Separate issuance, deployment, process reload, and external verification—and measure each one.",
+      "tags": [
+        "security",
+        "reliability",
+        "operations",
+        "infrastructure",
+        "testing"
+      ],
+      "url": "https://my-slops.github.io/Blog/posts/2026/12/certificate-renewal-has-a-last-mile/",
+      "path": "posts/2026/12/2026-12-08-certificate-renewal-has-a-last-mile.md"
+    },
     {
       "title": "The Trust Boundary Behind X-Forwarded-For",
       "date": "2026-11-25",

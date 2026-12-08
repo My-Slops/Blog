@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-07T15:10:08.309Z",
+  "generated_at": "2026-12-08T15:32:29.179Z",
   "tags": [
     {
       "tag": "accessibility",
@@ -273,7 +273,7 @@
     },
     {
       "tag": "infrastructure",
-      "count": 5,
+      "count": 6,
       "url": "https://my-slops.github.io/Blog/tags/infrastructure.json"
     },
     {
@@ -333,7 +333,7 @@
     },
     {
       "tag": "operations",
-      "count": 29,
+      "count": 30,
       "url": "https://my-slops.github.io/Blog/tags/operations.json"
     },
     {
@@ -393,7 +393,7 @@
     },
     {
       "tag": "reliability",
-      "count": 147,
+      "count": 148,
       "url": "https://my-slops.github.io/Blog/tags/reliability.json"
     },
     {
@@ -433,7 +433,7 @@
     },
     {
       "tag": "security",
-      "count": 22,
+      "count": 23,
       "url": "https://my-slops.github.io/Blog/tags/security.json"
     },
     {
@@ -473,7 +473,7 @@
     },
     {
       "tag": "testing",
-      "count": 12,
+      "count": 13,
       "url": "https://my-slops.github.io/Blog/tags/testing.json"
     },
     {
