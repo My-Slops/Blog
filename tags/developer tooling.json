@@ -1,7 +1,22 @@
 {
   "tag": "developer tooling",
-  "count": 39,
+  "count": 40,
   "posts": [
+    {
+      "title": "Source Maps Decide Who Can Inspect Your Client Code",
+      "date": "2026-12-10",
+      "updated": "2026-12-10",
+      "summary": "Decide whether source maps are public, private to error reporting, or absent; inspect what they contain; and verify that the map an error reporter uses belongs to the exact deployed bundle. Client code needs no secrecy assumption, but debugging artifacts still have an audience and a release identity.",
+      "tags": [
+        "developer tooling",
+        "web development",
+        "observability",
+        "security",
+        "release engineering"
+      ],
+      "url": "https://my-slops.github.io/Blog/posts/2026/12/source-maps-decide-who-can-inspect-your-client-code/",
+      "path": "posts/2026/12/2026-12-10-source-maps-decide-who-can-inspect-your-client-code.md"
+    },
     {
       "title": "A Pooled Database Connection Is Not a Fresh Session",
       "date": "2026-12-07",

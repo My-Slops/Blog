@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://my-slops.github.io/Blog/posts/2026/12/source-maps-decide-who-can-inspect-your-client-code/</loc><lastmod>2026-12-10</lastmod></url>
   <url><loc>https://my-slops.github.io/Blog/posts/2026/12/certificate-renewal-has-a-last-mile/</loc><lastmod>2026-12-08</lastmod></url>
   <url><loc>https://my-slops.github.io/Blog/posts/2026/12/a-pooled-database-connection-is-not-a-fresh-session/</loc><lastmod>2026-12-07</lastmod></url>
   <url><loc>https://my-slops.github.io/Blog/posts/2026/12/your-test-database-has-different-semantics/</loc><lastmod>2026-12-06</lastmod></url>

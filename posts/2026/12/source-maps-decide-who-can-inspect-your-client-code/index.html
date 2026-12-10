@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Source Maps Decide Who Can Inspect Your Client Code | Blog</title>
+    <meta name="description" content="Decide whether source maps are public, private to error reporting, or absent; inspect what they contain; and verify that the map an error reporter uses belongs to the exact deployed bundle. Client code needs no secrecy assumption, but debugging artifacts still have an audience and a release identity." />
+    <link rel="canonical" href="https://my-slops.github.io/Blog/posts/2026/12/source-maps-decide-who-can-inspect-your-client-code/" />
+    <style>
+      :root { color-scheme: light dark; }
+      body { font-family: -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; line-height: 1.7; max-width: 760px; margin: 40px auto; padding: 0 16px; }
+      a { color: #0a58ca; text-decoration: none; }
+      a:hover { text-decoration: underline; }
+      .meta { color: #666; font-size: 0.9rem; margin-bottom: 1rem; }
+      .tags { display: flex; gap: 0.5rem; list-style: none; padding: 0; margin: 0.75rem 0 1.25rem; flex-wrap: wrap; }
+      .tags li { background: #eef2ff; color: #3730a3; border-radius: 999px; padding: 0.2rem 0.6rem; font-size: 0.8rem; }
+      article h1, article h2, article h3 { line-height: 1.18; text-wrap: balance; }
+      article h1 { font-size: 2.5rem; margin: 2.4rem 0 0.65rem; }
+      article h2 { font-size: 1.75rem; margin: 2.25rem 0 0.55rem; }
+      article h3 { font-size: 1.3rem; margin: 1.75rem 0 0.45rem; }
+      article p { text-wrap: pretty; }
+      article pre { overflow-x: auto; background: #111827; color: #f9fafb; padding: 0.9rem; border-radius: 8px; }
+      article code { font-family: ui-monospace,SFMono-Regular,Menlo,monospace; }
+      article blockquote { border-left: 4px solid #d1d5db; margin: 1rem 0; padding: 0.2rem 0.9rem; color: #4b5563; }
+      hr { border: 0; border-top: 1px solid #e5e7eb; margin: 2rem 0; }
+    </style>
+  </head>
+  <body>
+    <p><a href="https://my-slops.github.io/Blog/">← Home</a></p>
+    <article>
+      <h1>Source Maps Decide Who Can Inspect Your Client Code</h1>
+      <p class="meta">Dec 10, 2026</p>
+      <ul class="tags"><li>developer tooling</li><li>web development</li><li>observability</li><li>security</li><li>release engineering</li></ul>
+      <h2>TL;DR</h2>
+<p>The JavaScript delivered to a browser is already available to the browser&#39;s user. Source maps do not turn client code from secret into public.</p>
+<p>They do change something important: they can give a different audience an organized representation of the original modules, names, paths, comments, and sometimes the complete original source. That audience may be every visitor who can request an asset URL, or only people with access to an error-reporting project. Those are different deployment choices.</p>
+<p>Pick the audience deliberately. Inspect whether maps embed <code>sourcesContent</code>, keep private maps out of the static upload, and verify that the map used to de-minify an error belongs to the precise bundle that served the error. A map that is hidden but mismatched is not safer observability; it is misleading observability.</p>
+<h2>The map that quietly changed the artifact boundary</h2>
+<p>An application ships <code>app.83bf7.js</code>. The file is minified, split into chunks, and pleasant enough for a browser but miserable to read during an incident. The build also emits <code>app.83bf7.js.map</code>.</p>
+<p>Someone deploys both files to the public asset bucket because the map sits beside the JavaScript in <code>dist/</code>. Someone else uploads the map to an error tracker because stack traces otherwise point to column 184,392 of one long line. Both actions are easy to describe as “enabling source maps.” They have very different recipients.</p>
+<p>A source map maps locations in transformed code back to locations in original sources. The source-map format can contain a <code>sources</code> list, symbol names, mappings, and an optional <code>sourcesContent</code> array containing the original source text. The map can be linked from a generated file with a <code>//# sourceMappingURL=...</code> comment or an HTTP <code>SourceMap</code> header. <a href="https://tc39.es/ecma426/">The current ECMA-426 source-map specification</a> defines those mechanisms; browser debugger documentation shows how a linked map lets tools reconstruct and show original sources.</p>
+<p>That means “we generate source maps” is incomplete operational language. A deployment needs at least two answers:</p>
+<pre><code class="language-text">Which released JavaScript asset does this map describe?
+Who can obtain the map and the information inside it?
+</code></pre>
+<p>The first is a correctness question. The second is an access-design question.</p>
+<h2>Client code was never a secret, but the representation still matters</h2>
+<p>It is worth drawing the security line accurately. Minification is not an authorization control. A user can download the JavaScript needed to run the application, format it, set breakpoints, observe requests, and inspect client-side state. Do not place secrets, privileged authorization decisions, or private business rules solely behind a minified browser bundle and then rely on the absence of maps to protect them.</p>
+<p>That does not make every source-map publication inconsequential. A map may make inspection cheaper and more complete. In particular, <code>sourcesContent</code> can carry original source text instead of requiring a debugger to find it elsewhere. Module paths and unminified names can expose useful implementation context even when source text is omitted. A map can also preserve comments or source paths that the generated artifact did not make obvious.</p>
+<p>The distinction is practical:</p>
+<table>
+<thead>
+<tr>
+<th>Claim</th>
+<th>Better interpretation</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>“Maps would expose our secrets.”</td>
+<td>The secret is already in browser-delivered code if the client needs it. Move that authority or data server-side.</td>
+</tr>
+<tr>
+<td>“Maps are harmless because the bundle is public.”</td>
+<td>They may add source text, names, paths, and a much lower-friction view of the implementation. Choose their audience intentionally.</td>
+</tr>
+<tr>
+<td>“We disabled public maps, so error reporting is solved.”</td>
+<td>Error reporting still needs maps that match the exact emitted assets, and its project permissions now govern access to them.</td>
+</tr>
+</tbody></table>
+<p>This is not a recommendation that every public website hide maps. An open-source library, an educational product, or a team that values browser-native debugging may reasonably publish them. The recommendation is to stop inheriting the answer from a default build directory.</p>
+<h2>There are three useful distribution policies</h2>
+<p>The right choice depends on what the application promises to users, contributors, support staff, and incident responders.</p>
+<p><strong>Public maps</strong> are appropriate when browser-side source-level debugging is an intended feature or when the additional source visibility is accepted. The bundle contains a usable map reference and the asset host serves the map. This is the simplest path for users and extension authors debugging a real production page, but it makes the map available wherever the bundle is available.</p>
+<p><strong>Private observability maps</strong> are usually the best default for a conventional web application. The build produces source maps; the release pipeline uploads them to the error-reporting service or another access-controlled symbol store; the static deploy deliberately excludes them. The JavaScript has no public map reference. Webpack documents <code>hidden-source-map</code> specifically for producing maps without adding the reference, including error-reporting use cases. That solves only half of the problem: the deployment manifest must ensure the <code>.map</code> files do not also reach the public asset location.</p>
+<p><strong>No production maps</strong> is occasionally justified for a very small application, a tightly controlled runtime, or an organization without a safe artifact store. It is the cheapest policy to explain but it makes browser exception reports materially less useful. Choose it as a trade-off, not as an accidental result of turning off a bundler option during a late release scramble.</p>
+<p>The policies are not a ranking from secure to insecure. They are different answers to an audience question. “Private” also requires real project access controls and retention choices; a source map uploaded to an error tracker is now part of the sensitive diagnostic material available there.</p>
+<h2>Inspect the map before deciding who may receive it</h2>
+<p>Build settings have misleading names. <code>hidden</code> generally describes the absence of a link from a generated asset, not a magic access-control rule. <code>nosources</code> can omit embedded source content, but it does not erase mappings or source filenames. A CDN rule that happens to return <code>403</code> today is weaker than keeping a private artifact out of that upload target altogether.</p>
+<p>Make a source-map inspection part of the release review. This is a compact example, not a universal CI script:</p>
+<pre><code class="language-js">import { readFile } from &quot;node:fs/promises&quot;;
+
+const map = JSON.parse(await readFile(&quot;dist/app.83bf7.js.map&quot;, &quot;utf8&quot;));
+
+console.log({
+  sources: map.sources?.length ?? 0,
+  hasEmbeddedSource: Array.isArray(map.sourcesContent)
+    &amp;&amp; map.sourcesContent.some((source) =&gt; source != null),
+  exampleSource: map.sources?.[0],
+  names: map.names?.length ?? 0,
+});
+</code></pre>
+<p>The result informs a policy; it does not pronounce the map safe or unsafe. An embedded source file may be entirely acceptable. A source path such as <code>/builds/team/payments/src/...</code> may be harmless, or it may reveal internal organization that the team prefers not to make public. Treat these as concrete review inputs rather than repeating the vague rule that source maps are either “a security risk” or “not security.”</p>
+<p>For a private-map release, test both artifact destinations:</p>
+<pre><code class="language-text">build -&gt; source maps produced
+      -&gt; maps uploaded to the approved symbol store
+      -&gt; JavaScript + allowed static assets uploaded to the public origin
+      -&gt; public-origin inventory contains no *.map files
+      -&gt; release record binds map identity to bundle identity
+</code></pre>
+<p>Do not use a glob that blindly uploads <code>dist/**</code> to both places and hope that a later cleanup removes the maps. An allowlist of public artifacts gives the pipeline a smaller, checkable promise. If the host requires a manifest, generate the manifest from the allowlist and retain it with the release receipt.</p>
+<h2>A correct map for the wrong bundle lies convincingly</h2>
+<p>Availability is only one half of the source-map problem. The map must describe the JavaScript that actually ran.</p>
+<p>Consider a deploy that emits <code>app.js</code> under a stable filename. A later build replaces <code>app.js</code> but the error tracker still holds the prior map. A stack trace can de-minify successfully into a plausible file, line, and function name—just not the code that threw. This is more dangerous than an obvious “map not found” failure because an engineer may debug a line that no customer executed.</p>
+<p>Content-hashed asset names reduce the chance of this mix-up, but they are not a complete release identity. A CDN can serve a previous asset during propagation; a service worker can retain a prior chunk; maps can be uploaded after the bundle has already received traffic; and a release may contain many chunks with different lifetimes. A release system needs a way to join the particular runtime artifact to its debugging artifact.</p>
+<p>Sentry&#39;s current JavaScript documentation describes this in concrete terms: de-minification needs both the minified files and corresponding source maps, and its Debug IDs provide a way to match bundles to uploaded artifacts. Its troubleshooting guide also recommends uploading source maps before errors occur in the release. Other observability systems use release names, URLs, checksums, or a comparable symbol identifier. The mechanism differs; the invariant does not.</p>
+<p>Record a verification receipt with facts an incident responder can check:</p>
+<pre><code class="language-yaml">client_release:
+  release: web-2026-12-10.3
+  asset: /assets/app.83bf7.js
+  asset_sha256: &quot;...&quot;
+  map_sha256: &quot;...&quot;
+  map_delivery: &quot;private-observability-store&quot;
+  map_reference_in_public_bundle: false
+  symbol_identity: &quot;debug-id-or-equivalent&quot;
+  upload_verified_before_traffic: true
+</code></pre>
+<p>The hashes are not a requirement to invent a second source-map protocol. They make the desired evidence clear: a map must be attributable to the actual asset, and the artifact store must acknowledge it before users can produce errors against that release.</p>
+<p>For high-value releases, inject or trigger one harmless client-side error after deployment and confirm the resulting event resolves to the expected source file and line. That test catches a surprising number of problems: a missing late-loaded chunk map, a URL prefix mismatch, an upload that ran before a post-processing step, or a release identifier that was correct for the entry bundle but not for code-split chunks.</p>
+<h2>Treat the error tracker as a source-code reader</h2>
+<p>Private maps shift the question from “can an anonymous browser fetch this?” to “who can view or export artifacts in our observability system?” That system may have organization administrators, project members, support integrations, retention exports, self-hosted backups, and APIs with different permissions.</p>
+<p>Review it accordingly:</p>
+<ol>
+<li>List the people and service identities that can view events, artifacts, or source-context features for the project.</li>
+<li>Confirm that build credentials can upload maps without granting broad access to unrelated projects.</li>
+<li>Retain source maps only as long as the organization can still meaningfully investigate errors from the matching release.</li>
+<li>Remove any actual credentials from client build inputs; private maps are not a compensating control for a secret that shipped in JavaScript.</li>
+<li>Test one deployment&#39;s public asset inventory and one de-minified error event as part of the same release check.</li>
+</ol>
+<p>This is the same separation of concerns that applies to telemetry dimensions. <a href="https://my-slops.github.io/Blog/posts/2026/10/keep-request-ids-out-of-metrics/">Keep Request IDs Out of Metrics</a> argues that diagnostic evidence belongs in the system designed to hold it, not in a broadly aggregated metric label. Source maps belong in the system whose readers are meant to debug code—not accidentally in every browser cache because they happened to share an output directory with JavaScript.</p>
+<h2>Trade-offs</h2>
+<p>Public maps are operationally simple and help people debug a site without granting them access to an internal tool. Private maps require an upload step, artifact permissions, and a release-identity check; when that pipeline fails, stack traces degrade. <code>nosources</code> maps can reduce source-text disclosure while retaining mappings, but they may be less useful if the debugger cannot retrieve the named source files. Content hashing, Debug IDs, and manifest receipts add deployment work that a tiny site may not need.</p>
+<p>Those costs are real. The counterproductive response is to select one global stance—always public, always hidden, or never generated—and stop looking at the artifacts. Choose a policy per application boundary, automate its verification, and revisit it when the error-reporting or deployment architecture changes.</p>
+<h2>References</h2>
+<ul>
+<li>TC39, <a href="https://tc39.es/ecma426/">ECMA-426: Source Map Format</a></li>
+<li>Firefox Source Docs, <a href="https://source.firefox.dev/docs/devtools-user/debugger/how_to/use_a_source_map/index.html">Use a source map</a></li>
+<li>webpack, <a href="https://webpack.js.org/configuration/devtool/">Devtool configuration</a></li>
+<li>Sentry, <a href="https://docs.sentry.io/platforms/javascript/guides/react/sourcemaps/uploading/">Uploading source maps for React</a></li>
+<li>Sentry, <a href="https://docs.sentry.io/platforms/javascript/guides/react/sourcemaps/troubleshooting_js/">Troubleshooting source maps for React</a></li>
+<li>This blog, <a href="https://my-slops.github.io/Blog/posts/2026/10/keep-request-ids-out-of-metrics/">Keep Request IDs Out of Metrics</a></li>
+</ul>
+<h2>Final Take</h2>
+<p>Source maps are part of the release, not a debugging afterthought.</p>
+<p>They do not protect code that must run in a browser. They do decide how easily a reader can reconstruct that code, and whether the diagnostic copy of that code matches the release that failed. Publish them, store them privately, or omit them—but make the choice explicit and prove the result in the deployment pipeline.</p>
+<h2>Changelog</h2>
+<ul>
+<li>2026-12-10: Initial publication on source-map distribution and release matching.</li>
+</ul>
+
+    </article>
+  </body>
+</html>
