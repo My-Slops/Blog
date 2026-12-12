@@ -1,7 +1,22 @@
 {
   "tag": "developer tooling",
-  "count": 40,
+  "count": 41,
   "posts": [
+    {
+      "title": "Read CSP Reports Like Lossy Telemetry",
+      "date": "2026-12-12",
+      "updated": "2026-12-12",
+      "summary": "Use CSP reports to find broken resource loads and validate a rollout, but do not treat their presence as an audit trail or their absence as proof. The collector should accept lossy, forgeable telemetry, preserve the enforcement disposition, and remove query-bearing URLs before analytics and retention.",
+      "tags": [
+        "security",
+        "web development",
+        "observability",
+        "developer tooling",
+        "privacy"
+      ],
+      "url": "https://my-slops.github.io/Blog/posts/2026/12/read-csp-reports-like-lossy-telemetry/",
+      "path": "posts/2026/12/2026-12-12-read-csp-reports-like-lossy-telemetry.md"
+    },
     {
       "title": "Source Maps Decide Who Can Inspect Your Client Code",
       "date": "2026-12-10",

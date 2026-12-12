@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-10T15:05:45.559Z",
+  "generated_at": "2026-12-12T21:01:33.825Z",
   "tags": [
     {
       "tag": "accessibility",
@@ -158,7 +158,7 @@
     },
     {
       "tag": "developer tooling",
-      "count": 40,
+      "count": 41,
       "url": "https://my-slops.github.io/Blog/tags/developer tooling.json"
     },
     {
@@ -328,7 +328,7 @@
     },
     {
       "tag": "observability",
-      "count": 6,
+      "count": 7,
       "url": "https://my-slops.github.io/Blog/tags/observability.json"
     },
     {
@@ -345,6 +345,11 @@
       "tag": "performance",
       "count": 2,
       "url": "https://my-slops.github.io/Blog/tags/performance.json"
+    },
+    {
+      "tag": "privacy",
+      "count": 1,
+      "url": "https://my-slops.github.io/Blog/tags/privacy.json"
     },
     {
       "tag": "productivity",
@@ -438,7 +443,7 @@
     },
     {
       "tag": "security",
-      "count": 24,
+      "count": 25,
       "url": "https://my-slops.github.io/Blog/tags/security.json"
     },
     {
@@ -508,7 +513,7 @@
     },
     {
       "tag": "web development",
-      "count": 2,
+      "count": 3,
       "url": "https://my-slops.github.io/Blog/tags/web development.json"
     },
     {

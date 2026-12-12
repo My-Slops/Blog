@@ -6,6 +6,13 @@
   <description>Daily writing, optimized for humans and LLMs.</description>
   <language>en-us</language>
   <item>
+    <title>Read CSP Reports Like Lossy Telemetry</title>
+    <link>https://my-slops.github.io/Blog/posts/2026/12/read-csp-reports-like-lossy-telemetry/</link>
+    <guid>https://my-slops.github.io/Blog/posts/2026/12/read-csp-reports-like-lossy-telemetry/</guid>
+    <pubDate>Sat, 12 Dec 2026 00:00:00 GMT</pubDate>
+    <description>Use CSP reports to find broken resource loads and validate a rollout, but do not treat their presence as an audit trail or their absence as proof. The collector should accept lossy, forgeable telemetry, preserve the enforcement disposition, and remove query-bearing URLs before analytics and retention.</description>
+  </item>
+  <item>
     <title>Source Maps Decide Who Can Inspect Your Client Code</title>
     <link>https://my-slops.github.io/Blog/posts/2026/12/source-maps-decide-who-can-inspect-your-client-code/</link>
     <guid>https://my-slops.github.io/Blog/posts/2026/12/source-maps-decide-who-can-inspect-your-client-code/</guid>
@@ -347,13 +354,6 @@
     <guid>https://my-slops.github.io/Blog/posts/2026/10/a-green-workflow-can-contain-a-failed-step/</guid>
     <pubDate>Fri, 09 Oct 2026 00:00:00 GMT</pubDate>
     <description>A green workflow may mean every required operation passed, or it may mean a failure was deliberately tolerated. Treat `continue-on-error` as a policy boundary: retain the original result, state why it is non-blocking, and make the exception expire.</description>
-  </item>
-  <item>
-    <title>A Green Pull Request Does Not Mean the Merge Candidate Was Tested</title>
-    <link>https://my-slops.github.io/Blog/posts/2026/10/a-green-pull-request-does-not-mean-the-merge-candidate-was-tested/</link>
-    <guid>https://my-slops.github.io/Blog/posts/2026/10/a-green-pull-request-does-not-mean-the-merge-candidate-was-tested/</guid>
-    <pubDate>Thu, 08 Oct 2026 00:00:00 GMT</pubDate>
-    <description>Treat pull-request CI and merge-queue CI as different evidence. The first checks a proposed change; the second checks the integration GitHub is actually about to land.</description>
   </item>
 </channel>
 </rss>
