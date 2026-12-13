@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-12T21:02:24.077Z",
+  "generated_at": "2026-12-13T16:01:46.636Z",
   "tags": [
     {
       "tag": "accessibility",
@@ -33,7 +33,7 @@
     },
     {
       "tag": "api design",
-      "count": 32,
+      "count": 33,
       "url": "https://my-slops.github.io/Blog/tags/api design.json"
     },
     {
@@ -43,7 +43,7 @@
     },
     {
       "tag": "authorization",
-      "count": 3,
+      "count": 4,
       "url": "https://my-slops.github.io/Blog/tags/authorization.json"
     },
     {
@@ -60,6 +60,11 @@
       "tag": "blogging",
       "count": 20,
       "url": "https://my-slops.github.io/Blog/tags/blogging.json"
+    },
+    {
+      "tag": "browser",
+      "count": 1,
+      "url": "https://my-slops.github.io/Blog/tags/browser.json"
     },
     {
       "tag": "caching",
@@ -443,7 +448,7 @@
     },
     {
       "tag": "security",
-      "count": 25,
+      "count": 26,
       "url": "https://my-slops.github.io/Blog/tags/security.json"
     },
     {
@@ -513,7 +518,7 @@
     },
     {
       "tag": "web development",
-      "count": 3,
+      "count": 4,
       "url": "https://my-slops.github.io/Blog/tags/web development.json"
     },
     {
