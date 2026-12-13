@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Changing CORS Headers Does Not Revoke a Write | Blog</title>
+    <meta name="description" content="Treat CORS as a browser interoperability policy, not a permission check. Enforce every write at the server, use CSRF defenses for cookie-authenticated browser sessions, and remember that a preflight cache may suppress a new OPTIONS check without authorizing the actual request." />
+    <link rel="canonical" href="https://my-slops.github.io/Blog/posts/2026/12/changing-cors-headers-does-not-revoke-a-write/" />
+    <style>
+      :root { color-scheme: light dark; }
+      body { font-family: -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; line-height: 1.7; max-width: 760px; margin: 40px auto; padding: 0 16px; }
+      a { color: #0a58ca; text-decoration: none; }
+      a:hover { text-decoration: underline; }
+      .meta { color: #666; font-size: 0.9rem; margin-bottom: 1rem; }
+      .tags { display: flex; gap: 0.5rem; list-style: none; padding: 0; margin: 0.75rem 0 1.25rem; flex-wrap: wrap; }
+      .tags li { background: #eef2ff; color: #3730a3; border-radius: 999px; padding: 0.2rem 0.6rem; font-size: 0.8rem; }
+      article h1, article h2, article h3 { line-height: 1.18; text-wrap: balance; }
+      article h1 { font-size: 2.5rem; margin: 2.4rem 0 0.65rem; }
+      article h2 { font-size: 1.75rem; margin: 2.25rem 0 0.55rem; }
+      article h3 { font-size: 1.3rem; margin: 1.75rem 0 0.45rem; }
+      article p { text-wrap: pretty; }
+      article pre { overflow-x: auto; background: #111827; color: #f9fafb; padding: 0.9rem; border-radius: 8px; }
+      article code { font-family: ui-monospace,SFMono-Regular,Menlo,monospace; }
+      article blockquote { border-left: 4px solid #d1d5db; margin: 1rem 0; padding: 0.2rem 0.9rem; color: #4b5563; }
+      hr { border: 0; border-top: 1px solid #e5e7eb; margin: 2rem 0; }
+    </style>
+  </head>
+  <body>
+    <p><a href="https://my-slops.github.io/Blog/">← Home</a></p>
+    <article>
+      <h1>Changing CORS Headers Does Not Revoke a Write</h1>
+      <p class="meta">Dec 13, 2026</p>
+      <ul class="tags"><li>security</li><li>web development</li><li>api design</li><li>authorization</li><li>browser</li></ul>
+      <h2>TL;DR</h2>
+<p>Removing an origin from <code>Access-Control-Allow-Origin</code> changes what a browser will expose to JavaScript. It does not turn that header change into an authorization decision at the API.</p>
+<p>In particular, a browser can reuse a successful CORS preflight from its dedicated preflight cache and send a later actual request without another <code>OPTIONS</code> request. If the API performs a state change before returning a response without the new CORS headers, the browser may hide that response from the script after the write has already happened.</p>
+<p>Authorize the request at the server. For cookie-authenticated browser sessions, apply CSRF defenses as well. CORS is valuable, but it governs a browser&#39;s cross-origin script behavior—not whether your API should perform an effect.</p>
+<h2>The CORS change that looked like an emergency switch</h2>
+<p>An operations team discovers that <code>https://partner.example</code> has too much access to an administrative API. They remove that origin from the CORS allowlist and redeploy. The API route is still reachable at <code>https://api.example</code>, and its handler still trusts a session cookie plus a loosely scoped server-side role.</p>
+<p>The next request from the partner page fails in its console with a CORS error. It is tempting to call the incident contained.</p>
+<p>That conclusion is too strong. CORS is a protocol implemented by participating user agents. It controls whether a script running at one origin can make particular cross-origin fetches and inspect the response. It is not a credential, an identity proof, or a server-side permission decision. A command-line client does not ask a browser&#39;s CORS policy for permission; neither does a native application or a compromised script operating from an already-authorized origin.</p>
+<p>There is a more surprising browser-only failure mode too. Suppose the partner&#39;s application had recently made a preflighted request like this:</p>
+<pre><code class="language-http">OPTIONS /v1/users/42/disable HTTP/1.1
+Origin: https://partner.example
+Access-Control-Request-Method: DELETE
+Access-Control-Request-Headers: x-requested-with
+</code></pre>
+<p>Before the policy change, the API replied:</p>
+<pre><code class="language-http">HTTP/1.1 204 No Content
+Access-Control-Allow-Origin: https://partner.example
+Access-Control-Allow-Credentials: true
+Access-Control-Allow-Methods: DELETE
+Access-Control-Allow-Headers: x-requested-with
+Access-Control-Max-Age: 600
+</code></pre>
+<p>The Fetch standard gives user agents a CORS-preflight cache. A successful preflight populates that cache so later compatible requests can skip another preflight; entries expire after their <code>max-age</code>, but a browser may discard them sooner. That cache is distinct from the ordinary HTTP cache. <a href="https://fetch.spec.whatwg.org/#cors-preflight-cache">The Fetch standard</a> and <a href="https://developer.mozilla.org/en-US/docs/Glossary/Preflight_request">MDN&#39;s preflight reference</a> both make this separation explicit.</p>
+<p>At 10:05 the team removes <code>partner.example</code> from its CORS configuration. At 10:06, a browser with the cached preflight starts the actual <code>DELETE</code>. It may not issue a fresh <code>OPTIONS</code> first. The server receives the actual request. If the handler disables the user and only then produces a response without <code>Access-Control-Allow-Origin</code>, the browser prevents the partner&#39;s JavaScript from reading the response—but cannot undo the server-side action.</p>
+<pre><code class="language-text">cached preflight permits browser to send request
+  -&gt; API authenticates and authorizes (or fails to)
+    -&gt; handler performs effect
+      -&gt; response omits new CORS allowance
+        -&gt; browser withholds response from script
+</code></pre>
+<p>The error in the browser is evidence about response access. It is not evidence that the API rejected the write.</p>
+<h2>The actual request is where authority belongs</h2>
+<p>A well-designed endpoint can safely receive a request from an unexpected origin, a direct HTTP client, a replay tool, or an internal caller because its own enforcement point decides whether the caller may perform the action.</p>
+<p>That means authenticating the caller, authorizing the exact action and resource, and applying the effect only after those checks. The <code>Origin</code> header can be a useful input to a CSRF defense for browser traffic, but it is not an identity credential: non-browser clients can construct HTTP requests with a chosen header value.</p>
+<p>The contrast is easiest to see in a handler shape:</p>
+<pre><code class="language-ts">async function disableUser(request: Request, userId: string) {
+  const actor = await requireAuthenticatedActor(request);
+
+  await requirePermission(actor, {
+    action: &quot;user.disable&quot;,
+    resource: { type: &quot;user&quot;, id: userId },
+  });
+
+  await requireCsrfProtectionForCookieSession(request);
+
+  return users.disable(userId);
+}
+</code></pre>
+<p>The names are illustrative. The ordering is the point. CORS middleware may decide which browser origins can use the response. It should not be the only thing standing between an HTTP request and <code>users.disable</code>.</p>
+<p>This also changes how to investigate a CORS-related incident. Do not stop at a browser screenshot. Inspect application audit records, request traces, and the effect&#39;s durable state. A client can report a blocked CORS response even when the API accepted and executed the request. Conversely, an absent audit record establishes much more about the write than a frontend console message does.</p>
+<h2>Preflight is a protocol check, not an access-control check</h2>
+<p>The name “preflight” encourages an understandable but wrong mental model: the browser asks whether a request is allowed, and the server&#39;s <code>204</code> answers yes. More precisely, it asks whether the target supports the CORS protocol for that origin, method, and relevant request headers. The standard calls it a check that the protocol is understood; its response can advertise allowed methods and headers for CORS purposes. <a href="https://fetch.spec.whatwg.org/#cors-preflight-fetch">Fetch&#39;s CORS-preflight algorithm</a> also specifies that the preflight itself excludes credentials, even though a subsequent actual CORS request might use them.</p>
+<p>That is a poor place to make a user-specific access decision:</p>
+<ul>
+<li>A preflight has no session-cookie credential for the server to validate.</li>
+<li>A compatible result can be reused from the browser&#39;s preflight cache.</li>
+<li>Not every cross-origin request is preflighted. A form submission and many &quot;simple&quot; requests take a different path.</li>
+<li>CORS has no authority over direct clients and no way to prove that a server-side effect should happen.</li>
+</ul>
+<p>Preflight support can reduce the set of cross-origin browser requests that arrive at an endpoint. It is still not a replacement for authentication and authorization on the request that carries the action.</p>
+<h2>CORS and CSRF solve different browser problems</h2>
+<p>CORS is often discussed alongside CSRF because both appear when a browser has cookies for one site and visits another. Their jobs differ.</p>
+<p>CORS decides whether a script may use a cross-origin response. CSRF defenses decide whether a request that reaches a cookie-authenticated application was intentionally initiated in the application&#39;s own security context. <code>SameSite</code> cookies, anti-CSRF tokens, and carefully verified <code>Origin</code> or <code>Referer</code> signals can all contribute to the latter. Their applicability depends on the login flow, request type, and browser support; they should be chosen as a CSRF design, not as an accidental consequence of a CORS allowlist. <a href="https://developer.mozilla.org/en-US/docs/Web/Security/Attacks/CSRF">MDN&#39;s CSRF guide</a> explains why cross-site form requests remain relevant and why <code>SameSite</code> is defense in depth rather than a complete answer.</p>
+<p>There is one important overlap: a server that allows a hostile origin to make credentialed CORS requests and exposes their responses can create a serious browser-based data-access problem. In that case, CORS configuration matters enormously. But its role is still distinct from deciding whether the session&#39;s principal is allowed to read or change a particular resource. The safe response is to repair both boundaries: narrow the CORS policy and enforce the API&#39;s authorization policy.</p>
+<h2>What to test when an origin must lose access</h2>
+<p>Treat an origin removal as a browser-policy deployment plus an authorization review. For a high-impact endpoint, test all of the following:</p>
+<ol>
+<li>Make the actual endpoint request with an actor that should now be denied. Assert that the server rejects it before any effect, independent of its <code>Origin</code> header.</li>
+<li>Warm a browser preflight using the former origin, then remove the origin and attempt the actual request while the preflight cache could still apply. Verify the API&#39;s audit trail and target state, not only the script-visible error.</li>
+<li>Exercise a same-site and cross-site cookie-session path with the CSRF controls your product claims to use. Include a form-shaped request where relevant; do not test only a custom-header <code>fetch</code> call that happens to preflight.</li>
+<li>Confirm that the API response now omits the former origin&#39;s allow header and that <code>Vary: Origin</code> is present when the server dynamically selects an allowed origin. This prevents a shared cache from confusing one origin&#39;s CORS response with another&#39;s.</li>
+<li>Test a direct API client with equivalent credentials. It should meet the same authorization decision even though CORS is not part of that client path.</li>
+</ol>
+<p>The fourth check is about correct CORS behavior. The first, second, third, and fifth establish that the write boundary is not delegated to it.</p>
+<h2>Trade-offs</h2>
+<p>A strict CORS policy is still worth having. It limits which browser origins can read sensitive responses and, for preflighted requests, which cross-origin script requests a browser will send. It also makes accidental API exposure easier to detect during development.</p>
+<p>The cost is operational: a distributed frontend may need a deliberate origin allowlist, credentialed requests cannot use a wildcard <code>Access-Control-Allow-Origin</code>, and dynamic origin handling must be paired with cache-aware response headers. The Fetch standard&#39;s CORS protocol and <a href="https://developer.mozilla.org/en-US/docs/Web/Security/Practical_implementation_guides/CORS">MDN&#39;s configuration guidance</a> are the right references for those mechanics.</p>
+<p>Do not solve that complexity by treating a permissive CORS setting as an authorization shortcut. A broad browser policy can expose a bad authorization decision; a narrow one can conceal it until a direct client, cached preflight, or ordinary form request reaches the same endpoint.</p>
+<h2>References</h2>
+<ul>
+<li>WHATWG, <a href="https://fetch.spec.whatwg.org/#cors-protocol-and-credentials">Fetch Standard: CORS protocol and preflight cache</a></li>
+<li>MDN, <a href="https://developer.mozilla.org/en-US/docs/Glossary/Preflight_request">Preflight request</a></li>
+<li>MDN, <a href="https://developer.mozilla.org/en-US/docs/Web/Security/Practical_implementation_guides/CORS">CORS configuration</a></li>
+<li>MDN, <a href="https://developer.mozilla.org/en-US/docs/Web/Security/Attacks/CSRF">Cross-site request forgery</a></li>
+<li>This blog, <a href="https://my-slops.github.io/Blog/posts/2026/10/revocation-is-a-latency-requirement/">Revocation Is a Latency Requirement</a></li>
+</ul>
+<h2>Final Take</h2>
+<p>CORS answers a browser question: may this script at this origin use this cross-origin response?</p>
+<p>Authorization answers the production question: may this caller perform this action on this resource now?</p>
+<p>Keep both boundaries narrow. But when an origin must lose the ability to cause a write, make the server deny the write. A changed browser header and a CORS error are not a revocation receipt.</p>
+<h2>Changelog</h2>
+<ul>
+<li>2026-12-13: Initial publication on CORS policy, preflight caching, and server-side write authorization.</li>
+</ul>
+
+    </article>
+  </body>
+</html>

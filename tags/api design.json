@@ -1,7 +1,22 @@
 {
   "tag": "api design",
-  "count": 32,
+  "count": 33,
   "posts": [
+    {
+      "title": "Changing CORS Headers Does Not Revoke a Write",
+      "date": "2026-12-13",
+      "updated": "2026-12-13",
+      "summary": "Treat CORS as a browser interoperability policy, not a permission check. Enforce every write at the server, use CSRF defenses for cookie-authenticated browser sessions, and remember that a preflight cache may suppress a new OPTIONS check without authorizing the actual request.",
+      "tags": [
+        "security",
+        "web development",
+        "api design",
+        "authorization",
+        "browser"
+      ],
+      "url": "https://my-slops.github.io/Blog/posts/2026/12/changing-cors-headers-does-not-revoke-a-write/",
+      "path": "posts/2026/12/2026-12-13-changing-cors-headers-does-not-revoke-a-write.md"
+    },
     {
       "title": "A Circuit Breaker Cannot Choose Your Fallback",
       "date": "2026-12-04",
