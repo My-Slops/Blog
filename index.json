@@ -1,7 +1,22 @@
 {
-  "generated_at": "2026-12-13T16:02:32.381Z",
-  "count": 209,
+  "generated_at": "2026-12-14T15:00:19.134Z",
+  "count": 210,
   "posts": [
+    {
+      "title": "The URL You Approved Is Not Always the Server You Reach",
+      "date": "2026-12-14",
+      "updated": "2026-12-14",
+      "summary": "Make an outbound-request policy follow the actual network hop. Resolve and classify every destination address, pin the approved address for that connection while preserving the intended hostname for TLS, and reapply the policy to redirects, retries, and fallback paths.",
+      "tags": [
+        "security",
+        "infrastructure",
+        "api design",
+        "reliability",
+        "developer tooling"
+      ],
+      "url": "https://my-slops.github.io/Blog/posts/2026/12/the-url-you-approved-is-not-always-the-server-you-reach/",
+      "path": "posts/2026/12/2026-12-14-the-url-you-approved-is-not-always-the-server-you-reach.md"
+    },
     {
       "title": "Changing CORS Headers Does Not Revoke a Write",
       "date": "2026-12-13",
