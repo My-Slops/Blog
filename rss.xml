@@ -6,6 +6,13 @@
   <description>Daily writing, optimized for humans and LLMs.</description>
   <language>en-us</language>
   <item>
+    <title>The URL You Approved Is Not Always the Server You Reach</title>
+    <link>https://my-slops.github.io/Blog/posts/2026/12/the-url-you-approved-is-not-always-the-server-you-reach/</link>
+    <guid>https://my-slops.github.io/Blog/posts/2026/12/the-url-you-approved-is-not-always-the-server-you-reach/</guid>
+    <pubDate>Mon, 14 Dec 2026 00:00:00 GMT</pubDate>
+    <description>Make an outbound-request policy follow the actual network hop. Resolve and classify every destination address, pin the approved address for that connection while preserving the intended hostname for TLS, and reapply the policy to redirects, retries, and fallback paths.</description>
+  </item>
+  <item>
     <title>Changing CORS Headers Does Not Revoke a Write</title>
     <link>https://my-slops.github.io/Blog/posts/2026/12/changing-cors-headers-does-not-revoke-a-write/</link>
     <guid>https://my-slops.github.io/Blog/posts/2026/12/changing-cors-headers-does-not-revoke-a-write/</guid>
@@ -347,13 +354,6 @@
     <guid>https://my-slops.github.io/Blog/posts/2026/10/stop-calling-tools-read-only-before-you-define-their-effects/</guid>
     <pubDate>Sun, 11 Oct 2026 00:00:00 GMT</pubDate>
     <description>Treat read-only as a reviewed promise about what an agent is asking the system to do. Do not infer it from an HTTP verb, GraphQL operation type, or absence of an obvious SQL write.</description>
-  </item>
-  <item>
-    <title>Omitted Tool Arguments Are Policy Decisions</title>
-    <link>https://my-slops.github.io/Blog/posts/2026/10/omitted-tool-arguments-are-policy-decisions/</link>
-    <guid>https://my-slops.github.io/Blog/posts/2026/10/omitted-tool-arguments-are-policy-decisions/</guid>
-    <pubDate>Sun, 11 Oct 2026 00:00:00 GMT</pubDate>
-    <description>Treat omission as part of a tool&apos;s behavioral contract. Use conservative defaults for bounded reads; require explicit values or confirmation when omission could broaden scope, reveal more data, or trigger a write.</description>
   </item>
 </channel>
 </rss>

@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>The URL You Approved Is Not Always the Server You Reach | Blog</title>
+    <meta name="description" content="Make an outbound-request policy follow the actual network hop. Resolve and classify every destination address, pin the approved address for that connection while preserving the intended hostname for TLS, and reapply the policy to redirects, retries, and fallback paths." />
+    <link rel="canonical" href="https://my-slops.github.io/Blog/posts/2026/12/the-url-you-approved-is-not-always-the-server-you-reach/" />
+    <style>
+      :root { color-scheme: light dark; }
+      body { font-family: -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; line-height: 1.7; max-width: 760px; margin: 40px auto; padding: 0 16px; }
+      a { color: #0a58ca; text-decoration: none; }
+      a:hover { text-decoration: underline; }
+      .meta { color: #666; font-size: 0.9rem; margin-bottom: 1rem; }
+      .tags { display: flex; gap: 0.5rem; list-style: none; padding: 0; margin: 0.75rem 0 1.25rem; flex-wrap: wrap; }
+      .tags li { background: #eef2ff; color: #3730a3; border-radius: 999px; padding: 0.2rem 0.6rem; font-size: 0.8rem; }
+      article h1, article h2, article h3 { line-height: 1.18; text-wrap: balance; }
+      article h1 { font-size: 2.5rem; margin: 2.4rem 0 0.65rem; }
+      article h2 { font-size: 1.75rem; margin: 2.25rem 0 0.55rem; }
+      article h3 { font-size: 1.3rem; margin: 1.75rem 0 0.45rem; }
+      article p { text-wrap: pretty; }
+      article pre { overflow-x: auto; background: #111827; color: #f9fafb; padding: 0.9rem; border-radius: 8px; }
+      article code { font-family: ui-monospace,SFMono-Regular,Menlo,monospace; }
+      article blockquote { border-left: 4px solid #d1d5db; margin: 1rem 0; padding: 0.2rem 0.9rem; color: #4b5563; }
+      hr { border: 0; border-top: 1px solid #e5e7eb; margin: 2rem 0; }
+    </style>
+  </head>
+  <body>
+    <p><a href="https://my-slops.github.io/Blog/">← Home</a></p>
+    <article>
+      <h1>The URL You Approved Is Not Always the Server You Reach</h1>
+      <p class="meta">Dec 14, 2026</p>
+      <ul class="tags"><li>security</li><li>infrastructure</li><li>api design</li><li>reliability</li><li>developer tooling</li></ul>
+      <h2>TL;DR</h2>
+<p>An outbound HTTP policy is often written as a check on a URL: parse it, allow an <code>https</code> scheme, reject a private-looking host, then hand the URL to a general-purpose client. That check can be correct about the input and still be disconnected from the socket the client later opens.</p>
+<p>DNS resolution, connection selection, retries, and redirects are each opportunities for the destination to change. An SSRF defense needs to make its decision over the address used for each connection and every subsequent hop—not merely over the first hostname string.</p>
+<p>For a tightly bounded integration, allowlist named services and make the client connect to the address it just approved while retaining the original hostname for HTTP <code>Host</code>, TLS SNI, and certificate verification. For user-chosen destinations, use a centrally enforced egress policy as a backstop, classify both IPv4 and IPv6 address space deliberately, disable automatic redirects or validate each redirect as a new request, and keep retries and fallback connections inside the same policy.</p>
+<h2>The check that happened too early</h2>
+<p>Consider a “fetch an image by URL” endpoint. It receives this input:</p>
+<pre><code class="language-text">https://images.customer-cdn.example/avatars/42.png
+</code></pre>
+<p>The service parses the URL, checks that it uses HTTPS, looks up the hostname, sees a public address, and permits the request. It then calls an HTTP client with the original URL.</p>
+<p>That last step quietly gives the client another destination decision. The client may resolve the hostname again when it opens a connection, try another address from a result set, retry after a transient failure, or follow a redirect. Any of those paths can reach an address that the first check did not approve.</p>
+<p>This is a time-of-check/time-of-use problem, but the useful framing is more specific: the authorization target is not the text in a URL. It is the outbound connection and the protocol request sent over it.</p>
+<p>The difference is observable even in ordinary tooling. curl&#39;s <code>--connect-to</code> option can send a request named <code>example.com</code> to a different network peer while preserving the original hostname for TLS and application protocols. That is a valuable diagnostic feature, not an SSRF technique to copy. It demonstrates why a hostname, a TLS name, and a socket destination are related facts rather than one fact. <a href="https://curl.se/docs/manpage.html#--connect-to">curl documents that separation explicitly</a>.</p>
+<h2>DNS is an input to the decision, not a proof that the decision remains true</h2>
+<p>Resolving a name is necessary for a client that will connect by IP address, but a successful lookup does not bind all later work to its result. The OWASP SSRF guidance calls out the risk of a legitimate domain being bound to an internal address, and its current recommendation is unusually concrete: connect to the validated IP while preserving the original hostname for <code>Host</code>, SNI, and certificate verification; apply that destination policy to retries and fallback connections too. <a href="https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html">OWASP SSRF Prevention Cheat Sheet</a></p>
+<p>There are two common mistakes here.</p>
+<p><strong>Resolving only for validation.</strong> A service looks up <code>uploads.example</code> to decide whether it is acceptable, then calls <code>fetch(&quot;https://uploads.example/...&quot;)</code>. The HTTP client performs its own resolution later. The validation result and the connection target are no longer the same object.</p>
+<p><strong>Approving one answer from a set.</strong> A hostname can have IPv4 and IPv6 answers, multiple addresses for load balancing, or a changed answer after a retry. If the policy permits one answer while a fallback may select another, it has not actually constrained the fallback. A practical policy should decide whether every address in the eligible result set is acceptable, then make the client use an approved address rather than silently resolving again.</p>
+<p>Avoid reducing this to a small hard-coded list of “bad IPs.” The <a href="https://www.iana.org/assignments/iana-ipv4-special-registry/iana-ipv4-special-registry">IANA IPv4</a> and <a href="https://www.iana.org/assignments/iana-ipv6-special-registry/iana-ipv6-special-registry">IPv6 special-purpose registries</a> are broader than the familiar RFC 1918 blocks. More importantly, an address can be appropriate or dangerous because of the deployment: a private service might be an intended dependency, while another address in the same private range might expose an administrative plane. The rule should derive from what this workload is allowed to reach, with an explicit IPv4-and-IPv6 classification policy.</p>
+<h2>Preserve the name, pin the connection</h2>
+<p>For a known integration, the cleanest contract is usually not “accept arbitrary URLs.” It is “call this service, on this scheme and port, using this limited path shape.” The application owns the base URL and callers supply only business data or a bounded resource identifier.</p>
+<p>When an application genuinely must choose a target at runtime, its request path needs an explicit handoff from policy to transport:</p>
+<pre><code class="language-text">parse URL
+  -&gt; require allowed scheme, port, and credential policy
+  -&gt; resolve host once for this hop
+  -&gt; classify every candidate address under the egress policy
+  -&gt; choose and pin an approved address for the connection
+  -&gt; send Host/SNI and verify the certificate for the original hostname
+  -&gt; handle redirect, retry, or fallback as a new hop under the same policy
+</code></pre>
+<p>The code will be client- and language-specific. The invariant is not. A conceptual interface makes the boundary visible:</p>
+<pre><code class="language-ts">type ApprovedHop = {
+  url: URL;
+  address: string;       // selected only after policy classification
+  serverName: string;    // original normalized hostname for Host/SNI/cert checks
+};
+
+async function approveHop(input: string): Promise&lt;ApprovedHop&gt; {
+  const url = parseAndNormalizeHttpsUrl(input);
+  requireAllowedPort(url.port);
+  rejectUserInfo(url);
+
+  const answers = await resolver.lookupAll(url.hostname);
+  if (answers.length === 0 || answers.some((a) =&gt; !egressPolicy.allows(a))) {
+    throw new Error(&quot;destination is not permitted&quot;);
+  }
+
+  return { url, address: chooseApprovedAddress(answers), serverName: url.hostname };
+}
+
+// The transport must connect to hop.address; it must not resolve url.hostname again.
+// It still sends the hostname and verifies TLS for hop.serverName.
+await requestWithPinnedAddress(await approveHop(untrustedUrl), {
+  followRedirects: false,
+});
+</code></pre>
+<p>This is pseudocode, not a claim that every HTTP library exposes safe pinning hooks. Some do not, and some platform load balancers, service meshes, or proxy clients own the actual connection. In those systems, move the enforcement point to the component that does choose the socket destination—often an egress proxy—or use a client whose resolution and dial path can be controlled together.</p>
+<p>Do not “pin” by replacing the URL hostname with an IP address. That changes <code>Host</code>, breaks virtual hosting, and makes HTTPS certificate validation fail unless someone disables it. Disabling certificate verification to make a security filter work is a boundary failure, not a workaround.</p>
+<h2>A redirect is a new destination request</h2>
+<p>Automatic redirect following is convenient because an HTTP response can send a client to a URL in <code>Location</code>. It is also a policy boundary. A permitted public URL can respond with a redirect to another hostname, a different port, or an address family the original request never used. OWASP therefore recommends disabling redirect following when it would bypass input validation. <a href="https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html#url">Its URL guidance</a> also advises building the request from a matched allowlist entry when the application has a finite set of trusted services.</p>
+<p>The safe implementation choices are deliberately boring:</p>
+<ul>
+<li>Disable redirects for operations that do not need them.</li>
+<li>When they are required, stop after every response and run the <code>Location</code> target through the full parse, scheme, port, DNS, address, and connection policy again.</li>
+<li>Bound the number of hops and record the approved hostname and chosen address for each one.</li>
+<li>Drop credentials, sensitive headers, and request bodies unless the redirect policy explicitly allows forwarding them to the newly approved origin.</li>
+</ul>
+<p>This is related to the broader argument in <a href="https://my-slops.github.io/Blog/posts/2026/10/a-sandbox-with-open-egress-is-an-export-path/">A Sandbox With Open Egress Is an Export Path</a>: a tool should have an operation with a destination policy, not a generic network primitive. The narrower implementation lesson here is that a destination policy must survive the HTTP client&#39;s own control flow.</p>
+<h2>Retries must not escape the decision</h2>
+<p>A first attempt that used an approved address says nothing about a retry implementation. Many clients re-resolve names, use connection pools, race address families, or pick another address after an error. These can be correct availability behaviors, but they must remain within the egress contract.</p>
+<p>Choose one of these policies explicitly:</p>
+<table>
+<thead>
+<tr>
+<th>Policy</th>
+<th>What a retry may do</th>
+<th>Cost</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Pin for the logical request</td>
+<td>Reuse only the approved address chosen for that request.</td>
+<td>A transient failure at one healthy endpoint can fail the request.</td>
+</tr>
+<tr>
+<td>Reapprove each attempt</td>
+<td>Resolve and classify again, then connect only to the newly approved result.</td>
+<td>More resolver work and a larger test surface.</td>
+</tr>
+<tr>
+<td>Delegate to controlled egress</td>
+<td>Send the intended hostname to a proxy that resolves and enforces the network policy.</td>
+<td>The proxy becomes critical infrastructure and needs logging, availability, and change control.</td>
+</tr>
+</tbody></table>
+<p>The first option is easiest to reason about for a short, sensitive operation. The second can suit services that legitimately use dynamic public infrastructure. The third is often the only enforceable option when many languages or third-party clients make outbound calls. What is not a policy is validating an address once and hoping a later library callback makes the same choice.</p>
+<p>Network controls still matter. A workload that must never reach a metadata endpoint, administrative subnet, or arbitrary internal service should be unable to route there even if application code regresses. OWASP recommends network-layer restrictions alongside application controls. <a href="https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html#network-layer">Its network-layer guidance</a> describes limiting the application&#39;s available routes to legitimate flows. Treat that as defense in depth, not permission to omit application-level validation: a network rule usually cannot decide whether a public destination, method, path, or response body is appropriate for one product feature.</p>
+<h2>Tests should observe where the request went</h2>
+<p>An SSRF test that asserts only “the validator rejected <code>127.0.0.1</code>” tests a parser, not the outbound path. A stronger test harness uses a controlled resolver and test servers to inspect the address actually dialed.</p>
+<ol>
+<li>Resolve an approved hostname to a permitted test address during validation, then make a later lookup produce a blocked address. Verify the request cannot reach the blocked listener.</li>
+<li>Return both IPv4 and IPv6 answers, with one disallowed. Verify the policy&#39;s documented behavior rather than allowing a fallback to decide it accidentally.</li>
+<li>Have an approved server return a redirect to a blocked target. Verify the client either stops or rejects the second hop before connecting.</li>
+<li>Force a retryable connection failure, then verify every retry and fallback uses a pinned or freshly reapproved destination.</li>
+<li>Run the same cases through the deployed egress path, not only through a unit-test transport. A service mesh, proxy environment variable, or serverless networking layer can own the connection after application code thinks it has finished the job.</li>
+<li>Log a bounded destination record for sensitive calls: normalized hostname, selected address, port, policy revision, redirect count, and outcome. Do not log full query strings or authorization material just to make this debuggable.</li>
+</ol>
+<p>The important assertion is not that a string looked safe. It is that no unapproved connection was attempted.</p>
+<h2>Trade-offs</h2>
+<p>Connection-time enforcement complicates ordinary operations. Public CDNs legitimately rotate addresses; dual-stack deployments may need both families; proxies may terminate TLS or select endpoints on the application&#39;s behalf; pinning can work against connection reuse and load balancing. A strict allowlist may therefore be inappropriate for a feature whose purpose is fetching arbitrary public URLs.</p>
+<p>That feature still needs a threat model. It may require a controlled egress proxy, download size and time limits, a separate low-privilege network identity, content-type handling, and a decision about whether it may follow redirects. There is no universal <code>isSafeUrl</code> function that absorbs those product choices.</p>
+<p>For a small internal integration, the opposite failure is common: building a generic URL fetcher where a service name and resource ID would have expressed the actual requirement. The less untrusted authority reaches the outbound client, the fewer DNS, redirect, and routing decisions the application needs to defend.</p>
+<h2>References</h2>
+<ul>
+<li>OWASP, <a href="https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html">Server-Side Request Forgery Prevention Cheat Sheet</a></li>
+<li>IANA, <a href="https://www.iana.org/assignments/iana-ipv4-special-registry/iana-ipv4-special-registry.xhtml">IPv4 Special-Purpose Address Space</a> and <a href="https://www.iana.org/assignments/iana-ipv6-special-registry/iana-ipv6-special-registry.xhtml">IPv6 Special-Purpose Address Space</a></li>
+<li>curl, <a href="https://everything.curl.dev/usingcurl/connections/name.html">Name resolve tricks</a> and <a href="https://curl.se/docs/manpage.html#--connect-to"><code>--connect-to</code></a></li>
+<li>This blog, <a href="https://my-slops.github.io/Blog/posts/2026/10/a-sandbox-with-open-egress-is-an-export-path/">A Sandbox With Open Egress Is an Export Path</a></li>
+</ul>
+<h2>Final Take</h2>
+<p>The URL parser is not the component that opens the socket. If the security decision belongs to the outbound connection, put the enforcement where the destination is resolved, selected, and dialed—and carry it forward through redirects and retries.</p>
+<p>That makes the real guarantee understandable: this workload connected only to destinations its policy approved, not merely to URLs that once looked acceptable.</p>
+<h2>Changelog</h2>
+<ul>
+<li>2026-12-14: Initial publication on connection-time destination enforcement for SSRF defenses.</li>
+</ul>
+
+    </article>
+  </body>
+</html>
