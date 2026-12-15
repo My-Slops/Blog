@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-14T15:00:48.112Z",
+  "generated_at": "2026-12-15T15:08:16.142Z",
   "tags": [
     {
       "tag": "accessibility",
@@ -33,7 +33,7 @@
     },
     {
       "tag": "api design",
-      "count": 34,
+      "count": 35,
       "url": "https://my-slops.github.io/Blog/tags/api design.json"
     },
     {
@@ -143,7 +143,7 @@
     },
     {
       "tag": "data modeling",
-      "count": 3,
+      "count": 4,
       "url": "https://my-slops.github.io/Blog/tags/data modeling.json"
     },
     {
@@ -163,7 +163,7 @@
     },
     {
       "tag": "developer tooling",
-      "count": 42,
+      "count": 43,
       "url": "https://my-slops.github.io/Blog/tags/developer tooling.json"
     },
     {
@@ -448,7 +448,7 @@
     },
     {
       "tag": "security",
-      "count": 27,
+      "count": 28,
       "url": "https://my-slops.github.io/Blog/tags/security.json"
     },
     {
@@ -458,7 +458,7 @@
     },
     {
       "tag": "software engineering",
-      "count": 9,
+      "count": 10,
       "url": "https://my-slops.github.io/Blog/tags/software engineering.json"
     },
     {

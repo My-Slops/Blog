@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Unicode Equality Is a Product Decision | Blog</title>
+    <meta name="description" content="Unicode normalization can unify canonically equivalent text, but it cannot decide whether a product should ignore case, width, accents, scripts, or visual look-alikes. Give each identifier a deliberate acceptance and comparison policy; do not let a client, database default, or search collation choose one accidentally." />
+    <link rel="canonical" href="https://my-slops.github.io/Blog/posts/2026/12/unicode-equality-is-a-product-decision/" />
+    <style>
+      :root { color-scheme: light dark; }
+      body { font-family: -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; line-height: 1.7; max-width: 760px; margin: 40px auto; padding: 0 16px; }
+      a { color: #0a58ca; text-decoration: none; }
+      a:hover { text-decoration: underline; }
+      .meta { color: #666; font-size: 0.9rem; margin-bottom: 1rem; }
+      .tags { display: flex; gap: 0.5rem; list-style: none; padding: 0; margin: 0.75rem 0 1.25rem; flex-wrap: wrap; }
+      .tags li { background: #eef2ff; color: #3730a3; border-radius: 999px; padding: 0.2rem 0.6rem; font-size: 0.8rem; }
+      article h1, article h2, article h3 { line-height: 1.18; text-wrap: balance; }
+      article h1 { font-size: 2.5rem; margin: 2.4rem 0 0.65rem; }
+      article h2 { font-size: 1.75rem; margin: 2.25rem 0 0.55rem; }
+      article h3 { font-size: 1.3rem; margin: 1.75rem 0 0.45rem; }
+      article p { text-wrap: pretty; }
+      article pre { overflow-x: auto; background: #111827; color: #f9fafb; padding: 0.9rem; border-radius: 8px; }
+      article code { font-family: ui-monospace,SFMono-Regular,Menlo,monospace; }
+      article blockquote { border-left: 4px solid #d1d5db; margin: 1rem 0; padding: 0.2rem 0.9rem; color: #4b5563; }
+      hr { border: 0; border-top: 1px solid #e5e7eb; margin: 2rem 0; }
+    </style>
+  </head>
+  <body>
+    <p><a href="https://my-slops.github.io/Blog/">← Home</a></p>
+    <article>
+      <h1>Unicode Equality Is a Product Decision</h1>
+      <p class="meta">Dec 15, 2026</p>
+      <ul class="tags"><li>data modeling</li><li>security</li><li>API design</li><li>developer tooling</li><li>software engineering</li></ul>
+      <h2>TL;DR</h2>
+<p>A user creates the handle <code>José</code>. Another client later submits <code>José</code>. The two inputs can render as the same name, but they are different sequences of Unicode code points. A bytewise unique index can accept both; an application that normalizes only during login can later find both; a search feature might collapse them even though account creation did not.</p>
+<p>Unicode normalization solves one carefully bounded problem: it gives canonically equivalent text a common representation. It does not decide whether a product should ignore case, fold width variants, treat two scripts as interchangeable, or reject names that look too similar. Those are identity rules.</p>
+<p>For every field that can identify a person, account, tenant, resource, or permission target, specify the accepted repertoire, transformations, comparison key, and display behavior together. Apply that policy at every write boundary, enforce uniqueness on the resulting key, and version it like any other durable contract.</p>
+<h2>The duplicate that was never a duplicate to the database</h2>
+<p>Suppose a product has a public account handle and stores it this way:</p>
+<pre><code class="language-sql">create table accounts (
+  id uuid primary key,
+  handle text not null unique
+);
+</code></pre>
+<p>The constraint is useful: it prevents two rows containing the exact same stored value. It says nothing about whether two <em>different</em> values ought to denote the same handle.</p>
+<pre><code class="language-text">&quot;José&quot;        J o s U+00E9
+&quot;José&quot;       J o s e U+0301
+</code></pre>
+<p>The first uses a precomposed <code>é</code>; the second uses an <code>e</code> followed by a combining acute accent. Unicode calls these strings canonically equivalent. <a href="https://www.unicode.org/reports/tr15/">Unicode Normalization Forms (UAX #15)</a> defines NFC so canonically equivalent strings normalize to the same result. It does not make ordinary byte comparison stop distinguishing their original inputs.</p>
+<p>That difference can turn one product promise into several contradictory implementations:</p>
+<ul>
+<li>the signup API accepts both spellings because its database comparison is bytewise;</li>
+<li>the login API applies NFC and now resolves one submitted handle to two rows;</li>
+<li>an administrative search applies a locale-aware collation and displays one apparent result; and</li>
+<li>an authorization check compares a raw handle from a token to a normalized value in a request.</li>
+</ul>
+<p>None of those components is necessarily defective in isolation. They are operating under different definitions of equality. The defect is allowing an identity rule to emerge from whichever component receives the string next.</p>
+<p>This is the textual counterpart to the data-modeling problem in <a href="https://my-slops.github.io/Blog/posts/2026/06/not-null-cannot-tell-you-what-a-field-means/">NOT NULL Cannot Tell You What a Field Means</a>: a storage constraint can enforce the facts it was given, but it cannot supply a missing product meaning.</p>
+<h2>Normalization is not a universal cleanup step</h2>
+<p>NFC is often a sensible part of a comparison policy because it resolves canonical-equivalence differences without declaring every visually related character identical. The important phrase is <em>part of a policy</em>.</p>
+<p>The other normalization forms make different promises. NFKC and NFKD also apply compatibility mappings. UAX #15 gives examples such as width variants, circled numbers, superscripts, and ligatures; some of those differences can be meaningful in a particular domain. The IETF&#39;s PRECIS framework therefore recommends NFC for its normalization rule and cautions that NFKC and NFKD can lose significant information depending on language and script. <a href="https://www.rfc-editor.org/rfc/rfc8264.html">RFC 8264</a> also makes a broader point worth carrying into application code: mapping and comparison rules belong to the protocol or product that owns the string.</p>
+<p>Normalization also does not solve visual spoofing. A Latin <code>a</code>, a Cyrillic <code>а</code>, and a Greek <code>α</code> are distinct characters. NFC correctly keeps them distinct. Whether a public handle may use one, several, or a mixture of their scripts is a separate safety and usability decision. <a href="https://www.unicode.org/reports/tr39/">Unicode Technical Standard #39</a> provides identifier profiles, mixed-script detection, and confusable data precisely because normalization alone cannot answer that question.</p>
+<p>Conflating these jobs creates two bad outcomes:</p>
+<table>
+<thead>
+<tr>
+<th>Shortcut</th>
+<th>What it misses</th>
+<th>Typical consequence</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>“Normalize every string to NFKC.”</td>
+<td>Some compatibility distinctions are meaningful.</td>
+<td>A display value or domain-specific token changes unexpectedly.</td>
+</tr>
+<tr>
+<td>“Use case-insensitive search for uniqueness.”</td>
+<td>Search recall and account identity have different false-positive costs.</td>
+<td>A search feature silently changes who may register a name.</td>
+</tr>
+<tr>
+<td>“NFC prevents impersonation.”</td>
+<td>Confusable characters can remain distinct after NFC.</td>
+<td>A look-alike account or resource name passes the check.</td>
+</tr>
+<tr>
+<td>“The database collation handles Unicode.”</td>
+<td>A collation is a comparison mechanism, not the complete acceptance and migration policy.</td>
+<td>Different writers or later locale changes produce surprising identities.</td>
+</tr>
+</tbody></table>
+<p>An opaque API token, a cryptographic key fingerprint, and a signed request parameter should usually retain exact protocol-defined bytes. A search query can intentionally be broad and forgiving. A public username needs an explicit middle ground: a stable comparison key, a constrained repertoire, and a rule for how similar names are presented or rejected. There is no one string-cleaning function that safely serves all three.</p>
+<h2>Give the field two values on purpose</h2>
+<p>For a user-facing identifier, store the text the product chose to display separately from the value it chose to compare. The latter is a durable implementation of a business rule, not a convenience expression repeated in every query.</p>
+<pre><code class="language-sql">create table accounts (
+  id uuid primary key,
+  handle_display text not null,
+  handle_key text not null,
+  handle_policy_version integer not null,
+  unique (handle_key)
+);
+</code></pre>
+<p>The write path should have one owner for <code>handle_key</code>:</p>
+<pre><code class="language-text">acceptHandle(rawInput):
+  display = NFC(rawInput)
+  reject if display exceeds the product&#39;s grapheme-aware length limit
+  reject if display violates the chosen identifier repertoire
+  reject or flag if the product&#39;s script/confusable policy requires it
+  key = HandlePolicyV1.prepareForComparison(display)
+  insert(display, key, policyVersion = 1)
+</code></pre>
+<p>That pseudocode deliberately does not hide <code>HandlePolicyV1</code> behind a call to <code>toLowerCase()</code>. Case behavior, accepted code points, directionality, and script restrictions need a stated choice and a tested implementation. A protocol that adopts a standard profile can use it; RFC 8265, for example, defines both case-mapped and case-preserved username profiles, with NFC as their normalization rule. An application with different user needs should write its own narrower policy rather than accidentally inheriting one from a runtime or database locale. <a href="https://www.rfc-editor.org/rfc/rfc8265.html">RFC 8265</a></p>
+<p>Preserving <code>handle_display</code> does not mean preserving every raw byte forever. It means making the representation decision deliberate. Some products will display NFC-normalized text; some will retain original input for a free-form profile field while deriving a separate identifier. The key property is that the displayed form never becomes an accidental second authorization key.</p>
+<p>Apply the preparation at imports, admin tools, partner APIs, background jobs, and migrations—not only in the browser form. A client-side <code>normalize(&quot;NFC&quot;)</code> is a nice user-experience detail, not an integrity control. ECMAScript exposes <code>String.prototype.normalize</code> and supports NFC, NFD, NFKC, and NFKD, but it does not make other string operations normalize implicitly. <a href="https://tc39.es/ecma262/multipage/text-processing.html#sec-string.prototype.normalize">The ECMAScript specification</a> is explicit about the operation it performs.</p>
+<h2>A collation can help, but it cannot own the rule</h2>
+<p>Database comparison behavior is still important. PostgreSQL documents that deterministic collations treat strings as equal only when their byte sequences match, while a nondeterministic ICU collation can treat different Unicode normal forms as equal. It also documents costs: such collations can be slower, prevent B-tree deduplication, and make some pattern matching operations unavailable. <a href="https://www.postgresql.org/docs/current/collation.html">PostgreSQL collation support</a></p>
+<p>That can be a good database-level backstop for a consciously chosen rule. It is not a substitute for deciding what an accepted identifier is. A locale-tailored collation may be right for sort order or search but wrong for a globally stable handle. Switching a collation or its provider version can also turn existing distinct rows into collisions, so it needs the same migration plan as changing a unique key.</p>
+<p>Materializing a product-owned key has a practical advantage: the schema shows what is unique, and every database query can use the same value. If a collation is additionally used, test that it agrees with the key for the policy&#39;s corpus. Do not rely on two almost-similar comparison systems and hope their edge cases never meet.</p>
+<h2>Change the policy as a data migration</h2>
+<p>The hard moment is not adding NFC for a new table. It is discovering that an existing system already has two rows which the new rule would merge.</p>
+<p>Treat a policy change as a data migration with a collision queue:</p>
+<ol>
+<li>Compute the proposed new key for every existing row without changing authorization lookups.</li>
+<li>Group rows by that key and inspect groups with more than one row.</li>
+<li>Decide the product outcome for each collision: rename with notification, require a choice at next login, reserve one name, or leave the policy unchanged for that namespace.</li>
+<li>Introduce the new key and unique constraint only after collisions have an explicit resolution.</li>
+<li>Keep the old lookup path only for a bounded, observable compatibility period.</li>
+</ol>
+<p>Do not choose a winner by database insertion order. The affected strings may appear in login links, SSO mappings, audit records, object names, and third-party integrations. Reassigning one without a migration plan can become an account-recovery or authorization incident.</p>
+<p>The tests should be examples from the actual policy, not only a few Latin names:</p>
+<ul>
+<li>canonically equivalent inputs must either collide or remain distinct exactly as specified;</li>
+<li>visually confusable inputs must take the intended rejection, warning, or coexistence path;</li>
+<li>allowed script combinations and directionality cases must be covered;</li>
+<li>every writer must produce the same key; and</li>
+<li>an authorization lookup must use the key or immutable account ID, never whichever display spelling arrived in the request.</li>
+</ul>
+<p>For passwords and other secrets, make an even sharper separation. Do not reuse a username comparison key for a secret just because both are strings. RFC 8264 recommends preserving case and using case-sensitive comparison for FreeformClass passwords to avoid reducing entropy. The authentication system needs one documented input and comparison policy, consistently applied at enrollment and verification, with a migration plan before it changes.</p>
+<h2>Trade-offs</h2>
+<p>A strict, globally unique Unicode handle policy excludes some names and demands ongoing maintenance. A permissive policy serves more writing systems but may need confusable warnings, scoped namespaces, stronger account-ID presentation, or a support path for disputes. An ASCII-only policy can be appropriate for a machine-oriented identifier, but it is a product restriction—not a shortcut made neutral by calling it “technical.”</p>
+<p>Nor should every text column grow a comparison key. Comments, article bodies, and display-only profile names usually need normalization and rendering decisions, but they are not account selectors. Put the ceremony where a string changes authority, routing, ownership, or uniqueness.</p>
+<h2>References</h2>
+<ul>
+<li>Unicode Consortium, <a href="https://www.unicode.org/reports/tr15/">UAX #15: Unicode Normalization Forms</a></li>
+<li>Unicode Consortium, <a href="https://www.unicode.org/reports/tr39/">UTS #39: Unicode Security Mechanisms</a></li>
+<li>IETF, <a href="https://www.rfc-editor.org/rfc/rfc8264.html">RFC 8264: PRECIS Framework</a></li>
+<li>IETF, <a href="https://www.rfc-editor.org/rfc/rfc8265.html">RFC 8265: Preparation, Enforcement, and Comparison of Internationalized Usernames and Passwords</a></li>
+<li>PostgreSQL, <a href="https://www.postgresql.org/docs/current/collation.html">Collation Support</a></li>
+</ul>
+<h2>Final Take</h2>
+<p>A string becomes an identifier only after the product decides what counts as the same one. Make that decision explicit before a database, a locale, or a UI makes a different decision for you.</p>
+<h2>Changelog</h2>
+<ul>
+<li>2026-12-15: Initial publish.</li>
+</ul>
+
+    </article>
+  </body>
+</html>

@@ -1,7 +1,22 @@
 {
   "tag": "security",
-  "count": 27,
+  "count": 28,
   "posts": [
+    {
+      "title": "Unicode Equality Is a Product Decision",
+      "date": "2026-12-15",
+      "updated": "2026-12-15",
+      "summary": "Unicode normalization can unify canonically equivalent text, but it cannot decide whether a product should ignore case, width, accents, scripts, or visual look-alikes. Give each identifier a deliberate acceptance and comparison policy; do not let a client, database default, or search collation choose one accidentally.",
+      "tags": [
+        "data modeling",
+        "security",
+        "API design",
+        "developer tooling",
+        "software engineering"
+      ],
+      "url": "https://my-slops.github.io/Blog/posts/2026/12/unicode-equality-is-a-product-decision/",
+      "path": "posts/2026/12/2026-12-15-unicode-equality-is-a-product-decision.md"
+    },
     {
       "title": "The URL You Approved Is Not Always the Server You Reach",
       "date": "2026-12-14",
