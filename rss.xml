@@ -6,6 +6,13 @@
   <description>Daily writing, optimized for humans and LLMs.</description>
   <language>en-us</language>
   <item>
+    <title>A CSV Export Can Be a Spreadsheet Program</title>
+    <link>https://my-slops.github.io/Blog/posts/2026/12/a-csv-export-can-be-a-spreadsheet-program/</link>
+    <guid>https://my-slops.github.io/Blog/posts/2026/12/a-csv-export-can-be-a-spreadsheet-program/</guid>
+    <pubDate>Thu, 17 Dec 2026 00:00:00 GMT</pubDate>
+    <description>A CSV serializer protects the file&apos;s row and field structure, not the meaning a spreadsheet assigns to a cell. At the export boundary, distinguish intended formulas from untrusted text, preserve the CSV dialect, and test the exact client that opens the file.</description>
+  </item>
+  <item>
     <title>Unicode Equality Is a Product Decision</title>
     <link>https://my-slops.github.io/Blog/posts/2026/12/unicode-equality-is-a-product-decision/</link>
     <guid>https://my-slops.github.io/Blog/posts/2026/12/unicode-equality-is-a-product-decision/</guid>
@@ -347,13 +354,6 @@
     <guid>https://my-slops.github.io/Blog/posts/2026/10/a-page-cursor-is-not-permission-to-keep-reading/</guid>
     <pubDate>Tue, 13 Oct 2026 00:00:00 GMT</pubDate>
     <description>Treat a page cursor as continuation state, not an access grant. Bind it to the query shape, reject incompatible reuse, and apply fresh authorization before every page.</description>
-  </item>
-  <item>
-    <title>A Feature Flag Is Not an Authorization Check</title>
-    <link>https://my-slops.github.io/Blog/posts/2026/10/a-feature-flag-is-not-an-authorization-check/</link>
-    <guid>https://my-slops.github.io/Blog/posts/2026/10/a-feature-flag-is-not-an-authorization-check/</guid>
-    <pubDate>Mon, 12 Oct 2026 00:00:00 GMT</pubDate>
-    <description>Use flags to control rollout and product exposure, but authorize the requested action at the service boundary on every request. A hidden button, targeted flag, or disabled client route is not a permission check.</description>
   </item>
 </channel>
 </rss>

@@ -1,7 +1,21 @@
 {
-  "generated_at": "2026-12-16T15:24:15.754Z",
-  "count": 211,
+  "generated_at": "2026-12-17T15:04:47.640Z",
+  "count": 212,
   "posts": [
+    {
+      "title": "A CSV Export Can Be a Spreadsheet Program",
+      "date": "2026-12-17",
+      "updated": "2026-12-17",
+      "summary": "A CSV serializer protects the file's row and field structure, not the meaning a spreadsheet assigns to a cell. At the export boundary, distinguish intended formulas from untrusted text, preserve the CSV dialect, and test the exact client that opens the file.",
+      "tags": [
+        "security",
+        "developer tooling",
+        "data modeling",
+        "software engineering"
+      ],
+      "url": "https://my-slops.github.io/Blog/posts/2026/12/a-csv-export-can-be-a-spreadsheet-program/",
+      "path": "posts/2026/12/2026-12-17-a-csv-export-can-be-a-spreadsheet-program.md"
+    },
     {
       "title": "Unicode Equality Is a Product Decision",
       "date": "2026-12-15",
