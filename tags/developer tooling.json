@@ -1,7 +1,21 @@
 {
   "tag": "developer tooling",
-  "count": 44,
+  "count": 45,
   "posts": [
+    {
+      "title": "A JSON Number Is Not a Portable Identifier",
+      "date": "2026-12-18",
+      "updated": "2026-12-18",
+      "summary": "A database bigint and a JSON number may both look like integers, yet a JavaScript client can silently round an ID before validation runs. Treat opaque IDs as strings, or state and enforce a shared safe numeric range at every boundary.",
+      "tags": [
+        "API design",
+        "data modeling",
+        "developer tooling",
+        "software engineering"
+      ],
+      "url": "https://my-slops.github.io/Blog/posts/2026/12/a-json-number-is-not-a-portable-identifier/",
+      "path": "posts/2026/12/2026-12-18-a-json-number-is-not-a-portable-identifier.md"
+    },
     {
       "title": "A CSV Export Can Be a Spreadsheet Program",
       "date": "2026-12-17",

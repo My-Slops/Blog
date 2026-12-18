@@ -6,6 +6,13 @@
   <description>Daily writing, optimized for humans and LLMs.</description>
   <language>en-us</language>
   <item>
+    <title>A JSON Number Is Not a Portable Identifier</title>
+    <link>https://my-slops.github.io/Blog/posts/2026/12/a-json-number-is-not-a-portable-identifier/</link>
+    <guid>https://my-slops.github.io/Blog/posts/2026/12/a-json-number-is-not-a-portable-identifier/</guid>
+    <pubDate>Fri, 18 Dec 2026 00:00:00 GMT</pubDate>
+    <description>A database bigint and a JSON number may both look like integers, yet a JavaScript client can silently round an ID before validation runs. Treat opaque IDs as strings, or state and enforce a shared safe numeric range at every boundary.</description>
+  </item>
+  <item>
     <title>A CSV Export Can Be a Spreadsheet Program</title>
     <link>https://my-slops.github.io/Blog/posts/2026/12/a-csv-export-can-be-a-spreadsheet-program/</link>
     <guid>https://my-slops.github.io/Blog/posts/2026/12/a-csv-export-can-be-a-spreadsheet-program/</guid>
@@ -347,13 +354,6 @@
     <guid>https://my-slops.github.io/Blog/posts/2026/10/what-cancel-means-after-an-agent-starts-work/</guid>
     <pubDate>Thu, 15 Oct 2026 00:00:00 GMT</pubDate>
     <description>Model cancellation as a state transition with a final outcome. Stop queued work, propagate cancellation where possible, and reconcile effects already handed to another system.</description>
-  </item>
-  <item>
-    <title>A Page Cursor Is Not Permission to Keep Reading</title>
-    <link>https://my-slops.github.io/Blog/posts/2026/10/a-page-cursor-is-not-permission-to-keep-reading/</link>
-    <guid>https://my-slops.github.io/Blog/posts/2026/10/a-page-cursor-is-not-permission-to-keep-reading/</guid>
-    <pubDate>Tue, 13 Oct 2026 00:00:00 GMT</pubDate>
-    <description>Treat a page cursor as continuation state, not an access grant. Bind it to the query shape, reject incompatible reuse, and apply fresh authorization before every page.</description>
   </item>
 </channel>
 </rss>

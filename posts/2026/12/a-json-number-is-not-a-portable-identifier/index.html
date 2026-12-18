@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>A JSON Number Is Not a Portable Identifier | Blog</title>
+    <meta name="description" content="A database bigint and a JSON number may both look like integers, yet a JavaScript client can silently round an ID before validation runs. Treat opaque IDs as strings, or state and enforce a shared safe numeric range at every boundary." />
+    <link rel="canonical" href="https://my-slops.github.io/Blog/posts/2026/12/a-json-number-is-not-a-portable-identifier/" />
+    <style>
+      :root { color-scheme: light dark; }
+      body { font-family: -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; line-height: 1.7; max-width: 760px; margin: 40px auto; padding: 0 16px; }
+      a { color: #0a58ca; text-decoration: none; }
+      a:hover { text-decoration: underline; }
+      .meta { color: #666; font-size: 0.9rem; margin-bottom: 1rem; }
+      .tags { display: flex; gap: 0.5rem; list-style: none; padding: 0; margin: 0.75rem 0 1.25rem; flex-wrap: wrap; }
+      .tags li { background: #eef2ff; color: #3730a3; border-radius: 999px; padding: 0.2rem 0.6rem; font-size: 0.8rem; }
+      article h1, article h2, article h3 { line-height: 1.18; text-wrap: balance; }
+      article h1 { font-size: 2.5rem; margin: 2.4rem 0 0.65rem; }
+      article h2 { font-size: 1.75rem; margin: 2.25rem 0 0.55rem; }
+      article h3 { font-size: 1.3rem; margin: 1.75rem 0 0.45rem; }
+      article p { text-wrap: pretty; }
+      article pre { overflow-x: auto; background: #111827; color: #f9fafb; padding: 0.9rem; border-radius: 8px; }
+      article code { font-family: ui-monospace,SFMono-Regular,Menlo,monospace; }
+      article blockquote { border-left: 4px solid #d1d5db; margin: 1rem 0; padding: 0.2rem 0.9rem; color: #4b5563; }
+      hr { border: 0; border-top: 1px solid #e5e7eb; margin: 2rem 0; }
+    </style>
+  </head>
+  <body>
+    <p><a href="https://my-slops.github.io/Blog/">← Home</a></p>
+    <article>
+      <h1>A JSON Number Is Not a Portable Identifier</h1>
+      <p class="meta">Dec 18, 2026</p>
+      <ul class="tags"><li>API design</li><li>data modeling</li><li>developer tooling</li><li>software engineering</li></ul>
+      <h2>TL;DR</h2>
+<p>An API returns an account ID from a 64-bit database column:</p>
+<pre><code class="language-json">{ &quot;id&quot;: 9007199254740993 }
+</code></pre>
+<p>The response is valid JSON. The server may have emitted those digits exactly. A JavaScript client that uses the ordinary JSON parser, however, receives <code>9007199254740992</code>. If it later sends that value back, asks for a URL containing it, or uses it as a cache key, it is discussing a different account.</p>
+<p>This is not a reason to avoid numbers in JSON. It is a reason not to use a JSON number as an identifier unless the contract explicitly bounds it to the exact range every supported consumer can preserve. For opaque identifiers, strings are usually the better wire type. For quantities that really require large-integer arithmetic, serialize a decimal string and parse it with an exact numeric type at the boundary.</p>
+<h2>The loss happens in a successful parse</h2>
+<p>The dangerous part of this bug is its lack of drama. The request does not fail schema validation. The client does not get an exception. A log can show something that looks like a normal integer.</p>
+<pre><code class="language-ts">const payload = JSON.parse(&#39;{&quot;id&quot;:9007199254740993}&#39;);
+
+payload.id;                 // 9007199254740992
+payload.id === 9007199254740993; // true: the literal is rounded too
+BigInt(payload.id);         // 9007199254740992n: already the wrong ID
+</code></pre>
+<p>JavaScript&#39;s <code>Number</code> is an IEEE 754 binary64 value. Its exact integer range ends at <code>2^53 - 1</code>, or <code>9007199254740991</code>; <code>Number.isSafeInteger</code> exists specifically to distinguish this range. <a href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Number/isSafeInteger">The ECMAScript number reference</a> documents both the boundary and why a nearby integer can round to the same value.</p>
+<p>This is not a JavaScript-only API-design concern. JSON specifies a number grammar, not a universal arbitrary-precision integer transport. <a href="https://www.rfc-editor.org/rfc/rfc8259">RFC 8259</a> calls out the same <code>[-(2**53)+1, (2**53)-1]</code> interval as the range where binary64 implementations agree on integer values. Its interoperability profile, <a href="https://www.rfc-editor.org/rfc/rfc7493">I-JSON (RFC 7493)</a>, recommends encoding larger exact numbers as JSON strings.</p>
+<p>The source database may have plenty of range. PostgreSQL&#39;s <code>bigint</code>, for example, is a signed eight-byte integer with a maximum far above JavaScript&#39;s safe-integer limit. <a href="https://www.postgresql.org/docs/current/datatype-numeric.html">PostgreSQL&#39;s numeric-type documentation</a> makes both ranges explicit. The failure is introduced at the interchange boundary, not by the database.</p>
+<h2>An identifier is rarely a quantity</h2>
+<p>People reach for numeric IDs because the primary key is numeric and a JSON number looks natural. But an identifier normally is not asking the client to calculate a sum, divide it, or compare its magnitude. Its job is equality, routing, correlation, and reference.</p>
+<p>That makes an opaque string more truthful:</p>
+<pre><code class="language-json">{
+  &quot;id&quot;: &quot;acct_9007199254740993&quot;,
+  &quot;createdAt&quot;: &quot;2026-12-18T15:00:00Z&quot;
+}
+</code></pre>
+<p>The prefix is optional, but often useful. It makes accidental numeric coercion less tempting and helps keep different identifier domains apart. The important property is not that the string has a prefix; it is that the API says it is an identifier, not a quantity whose arithmetic meaning clients are expected to infer.</p>
+<p>This is the same kind of modeling distinction behind <a href="https://my-slops.github.io/Blog/posts/2026/06/not-null-cannot-tell-you-what-a-field-means/">NOT NULL Cannot Tell You What a Field Means</a>. A database type answers a storage question. It does not automatically establish the safest or clearest interchange contract.</p>
+<p>Strings do not make an ID secret or authorized. They also do not cure guessable sequential IDs, tenant-authorization failures, or a cache keyed without the principal. They solve the narrower, important problem of preserving the identity the server named across clients with different numeric models.</p>
+<h2>A schema can validate the wrong representation</h2>
+<p>It is tempting to add this to an API schema and declare the problem solved:</p>
+<pre><code class="language-json">{ &quot;type&quot;: &quot;integer&quot;, &quot;minimum&quot;: 0 }
+</code></pre>
+<p>That expresses a useful property of the JSON value. It does not guarantee that every generated SDK, browser client, analytics tool, or message consumer will retain the original integer. JSON itself has no distinct wire types for integer and floating-point numbers; JSON Schema&#39;s <code>integer</code> is a validation concept over a JSON number. <a href="https://json-schema.org/understanding-json-schema/reference/numeric">JSON Schema&#39;s numeric-type reference</a> describes that distinction.</p>
+<p>The order of operations matters:</p>
+<pre><code class="language-text">exact digits on the wire
+  -&gt; generic JSON parser chooses a runtime number
+  -&gt; runtime rounds an unsafe integer
+  -&gt; application validation sees the rounded value
+</code></pre>
+<p>Once a generic JavaScript parse has produced a <code>Number</code>, checking <code>Number.isSafeInteger</code> tells the client only whether the <em>rounded result</em> is safe. It cannot recover the digits that arrived. Converting that result to <code>BigInt</code> preserves the rounded result exactly, which is not a repair.</p>
+<p>This is why a server-side response test such as “the JSON contains all 19 digits” is insufficient. The compatibility test must parse the payload in representative consumers and assert that the resulting identifier still names the same resource.</p>
+<h2>Pick one of three contracts deliberately</h2>
+<p>There are three coherent designs. Mixing them field by field without documentation is what creates expensive migration work.</p>
+<table>
+<thead>
+<tr>
+<th>Domain meaning</th>
+<th>Wire representation</th>
+<th>Boundary rule</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Opaque identity</td>
+<td>JSON string</td>
+<td>Validate its identifier grammar; do not perform arithmetic.</td>
+</tr>
+<tr>
+<td>Bounded count or quantity</td>
+<td>JSON number</td>
+<td>State and enforce a maximum no greater than the least-capable consumer&#39;s exact range.</td>
+</tr>
+<tr>
+<td>Large exact quantity</td>
+<td>JSON decimal string</td>
+<td>Validate the lexical form, then parse with an exact decimal or integer type.</td>
+</tr>
+</tbody></table>
+<p>For the second option, do not rely on a code comment. Put the maximum in the API schema and make the producer reject or change representation before it exceeds the contract. A <code>32-bit</code> non-negative counter is portable to many more environments than an unrestricted database <code>bigint</code>; a “number because it happened to fit today” is not a contract.</p>
+<p>For the third option, string syntax still needs ownership. Decide whether <code>&quot;0012&quot;</code> is permitted, whether <code>+12</code> is valid, whether negative values are meaningful, and whether the consumer must reject an out-of-domain value. A small parser makes those decisions visible:</p>
+<pre><code class="language-ts">function parseUnsignedDecimal(value: unknown): bigint {
+  if (typeof value !== &quot;string&quot; || !/^(0|[1-9][0-9]*)$/.test(value)) {
+    throw new Error(&quot;Expected a canonical unsigned decimal string&quot;);
+  }
+
+  return BigInt(value);
+}
+
+const bytes = parseUnsignedDecimal(message.bytes);
+if (bytes &gt; 9_223_372_036_854_775_807n) {
+  throw new Error(&quot;Value exceeds this product&#39;s accepted range&quot;);
+}
+</code></pre>
+<p>This is illustrative TypeScript, not a claim that every consumer should use <code>BigInt</code>. A Java client may use <code>BigInteger</code>; a decimal-money value may use a decimal type instead. The contract&#39;s job is to preserve the lexical value until the consumer chooses an exact type deliberately.</p>
+<h2>Migrate before the first collision</h2>
+<p>The worst time to discover this problem is after the database sequence crosses the boundary. Two distinct server values can then map to one client <code>Number</code>, so the affected client cannot always tell that it has lost information.</p>
+<p>For a public API, changing <code>id</code> from a number to a string is a breaking type change even if the characters look familiar. Plan it as one:</p>
+<ol>
+<li>Inventory every response, request, event, URL template, cache key, and generated SDK that carries the field.</li>
+<li>Decide whether the field is an opaque identity, a bounded quantity, or an exact large quantity. Do not preserve a numeric type merely to avoid a versioned contract.</li>
+<li>Add a new string field or release a new API version with an explicit grammar. During a transition, document which field is authoritative and reject ambiguous writes rather than accepting both types forever.</li>
+<li>Add contract fixtures on both sides of the safe boundary: <code>9007199254740991</code>, <code>9007199254740992</code>, and <code>9007199254740993</code>. Run them through each supported parser, generated client, queue codec, and persistence layer.</li>
+<li>Watch for downstream conversions: a spreadsheet, telemetry pipeline, log processor, URL builder, or ORM serializer can reintroduce numeric coercion after the HTTP client was fixed.</li>
+</ol>
+<p>For an internal system with one runtime, a numeric <code>bigint</code> may be a reasonable implementation choice. But <code>JSON.stringify</code> does not serialize JavaScript <code>BigInt</code> by default; the ECMAScript JSON serialization rules require an explicit representation policy. <a href="https://tc39.es/ecma262/multipage/structured-data.html#sec-json.stringify">ECMA-262&#39;s JSON serialization specification</a> is a useful reminder that an in-memory type does not choose a wire type for you.</p>
+<h2>Test identity, not numerical appearance</h2>
+<p>A test that checks whether a field “looks like a number” misses the actual contract. Test what the receiver can do with it:</p>
+<pre><code class="language-text">Given a resource whose canonical ID is 9007199254740993
+When a supported client reads the API response and requests that ID again
+Then the server receives 9007199254740993, not a nearby value
+
+Given a quantity encoded as a decimal string
+When a supported client parses it
+Then invalid syntax and out-of-range values fail before business logic runs
+</code></pre>
+<p>Include the values immediately surrounding the boundary, not only a huge round number. Also test request bodies. A server may emit IDs as strings yet accept a numeric JSON ID from an older client; a JavaScript caller can lose the value before the request reaches the server, where no amount of server validation can infer the intended original integer.</p>
+<h2>Trade-offs</h2>
+<p>Strings add quotes to JSON and require explicit parsing when a consumer genuinely needs arithmetic. That is a small cost, but not zero: sort order, validation, documentation, and database bindings all need a decision. A string of decimal digits is not automatically an identifier; it might be a money amount, a sequence number, or an external reference with its own leading-zero rules.</p>
+<p>Conversely, not every integer field should become a string. Page size, retry count, month number, and a bounded byte limit are quantities. JSON numbers are appropriate when the range is documented and enforced. The point is to make range part of the API contract instead of borrowing an unlimited database type and hoping every consumer happens to agree.</p>
+<h2>References</h2>
+<ul>
+<li>IETF, <a href="https://www.rfc-editor.org/rfc/rfc8259">RFC 8259: The JavaScript Object Notation (JSON) Data Interchange Format</a></li>
+<li>IETF, <a href="https://www.rfc-editor.org/rfc/rfc7493">RFC 7493: The I-JSON Message Format</a></li>
+<li>MDN, <a href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Number/isSafeInteger"><code>Number.isSafeInteger</code></a></li>
+<li>PostgreSQL Global Development Group, <a href="https://www.postgresql.org/docs/current/datatype-numeric.html">Numeric Types</a></li>
+<li>JSON Schema, <a href="https://json-schema.org/understanding-json-schema/reference/numeric">Numeric types</a></li>
+</ul>
+<h2>Final Take</h2>
+<p>The digits in a valid JSON response are not automatically the value every client received. If a field names a resource, send it in a representation that preserves identity in every supported consumer. If it is a quantity, publish the exact numeric range it may occupy and enforce that range before a parser chooses for you.</p>
+<h2>Changelog</h2>
+<ul>
+<li>2026-12-18: Initial publish.</li>
+</ul>
+
+    </article>
+  </body>
+</html>
