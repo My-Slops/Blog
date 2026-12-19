@@ -1,7 +1,21 @@
 {
   "tag": "security",
-  "count": 29,
+  "count": 30,
   "posts": [
+    {
+      "title": "A Log Field Can Rewrite the Incident",
+      "date": "2026-12-19",
+      "updated": "2026-12-19",
+      "summary": "Structured logging is a good default, not a magic amulet. Keep event names and templates constant, put untrusted values in typed attributes, bound them, and test the exact log sinks and viewers that will parse or render them.",
+      "tags": [
+        "observability",
+        "security",
+        "developer tooling",
+        "software engineering"
+      ],
+      "url": "https://my-slops.github.io/Blog/posts/2026/12/a-log-field-can-rewrite-the-incident/",
+      "path": "posts/2026/12/2026-12-19-a-log-field-can-rewrite-the-incident.md"
+    },
     {
       "title": "A CSV Export Can Be a Spreadsheet Program",
       "date": "2026-12-17",

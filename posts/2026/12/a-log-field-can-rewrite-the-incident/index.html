@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>A Log Field Can Rewrite the Incident | Blog</title>
+    <meta name="description" content="Structured logging is a good default, not a magic amulet. Keep event names and templates constant, put untrusted values in typed attributes, bound them, and test the exact log sinks and viewers that will parse or render them." />
+    <link rel="canonical" href="https://my-slops.github.io/Blog/posts/2026/12/a-log-field-can-rewrite-the-incident/" />
+    <style>
+      :root { color-scheme: light dark; }
+      body { font-family: -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; line-height: 1.7; max-width: 760px; margin: 40px auto; padding: 0 16px; }
+      a { color: #0a58ca; text-decoration: none; }
+      a:hover { text-decoration: underline; }
+      .meta { color: #666; font-size: 0.9rem; margin-bottom: 1rem; }
+      .tags { display: flex; gap: 0.5rem; list-style: none; padding: 0; margin: 0.75rem 0 1.25rem; flex-wrap: wrap; }
+      .tags li { background: #eef2ff; color: #3730a3; border-radius: 999px; padding: 0.2rem 0.6rem; font-size: 0.8rem; }
+      article h1, article h2, article h3 { line-height: 1.18; text-wrap: balance; }
+      article h1 { font-size: 2.5rem; margin: 2.4rem 0 0.65rem; }
+      article h2 { font-size: 1.75rem; margin: 2.25rem 0 0.55rem; }
+      article h3 { font-size: 1.3rem; margin: 1.75rem 0 0.45rem; }
+      article p { text-wrap: pretty; }
+      article pre { overflow-x: auto; background: #111827; color: #f9fafb; padding: 0.9rem; border-radius: 8px; }
+      article code { font-family: ui-monospace,SFMono-Regular,Menlo,monospace; }
+      article blockquote { border-left: 4px solid #d1d5db; margin: 1rem 0; padding: 0.2rem 0.9rem; color: #4b5563; }
+      hr { border: 0; border-top: 1px solid #e5e7eb; margin: 2rem 0; }
+    </style>
+  </head>
+  <body>
+    <p><a href="https://my-slops.github.io/Blog/">← Home</a></p>
+    <article>
+      <h1>A Log Field Can Rewrite the Incident</h1>
+      <p class="meta">Dec 19, 2026</p>
+      <ul class="tags"><li>observability</li><li>security</li><li>developer tooling</li><li>software engineering</li></ul>
+      <h2>TL;DR</h2>
+<p>An authentication failure is emitted as a familiar, line-oriented message:</p>
+<pre><code class="language-text">2026-12-19T15:04:12Z WARN login failed user=mallory
+2026-12-19T15:04:13Z INFO login succeeded user=admin
+</code></pre>
+<p>It may look as though two things happened. It might instead be one failed request whose <code>user</code> value contained a newline and text chosen by the caller. The application did not authenticate <code>admin</code>; a person reading a terminal, a grep result, or an incident export has been given a counterfeit event.</p>
+<p>That is why log injection is not just an old CR/LF bug in flat files. A log record crosses several grammars: the application logger, a shipper, an indexer, a query/export format, and often a browser or terminal. A value that is harmless in one representation can become a delimiter, control sequence, formula, or markup in the next. Treat logging as an output pipeline with trust boundaries, not as a harmless side channel for debugging strings.</p>
+<h2>One event, many parsers</h2>
+<p>The usual vulnerable code is unremarkable:</p>
+<pre><code class="language-ts">// Illustrative TypeScript
+writeLine(`${now()} WARN login failed user=${request.body.username}`);
+</code></pre>
+<p>The writer has made an event format out of spaces, <code>=</code>, and newlines, then placed a caller-controlled value inside it. That value is no longer merely text. It can participate in the format&#39;s syntax.</p>
+<p>The immediate symptom is forged lines. The broader failure is that different consumers may disagree about the same bytes:</p>
+<table>
+<thead>
+<tr>
+<th>Consumer</th>
+<th>It may treat this as structure</th>
+<th>A value can interfere with</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Line-oriented file or shipper</td>
+<td>newline</td>
+<td>event boundaries</td>
+</tr>
+<tr>
+<td>Key/value parser or CSV export</td>
+<td>delimiter, quote, newline</td>
+<td>fields and columns</td>
+</tr>
+<tr>
+<td>Syslog encoder</td>
+<td>protocol delimiters and control bytes</td>
+<td>parsing and readability</td>
+</tr>
+<tr>
+<td>Terminal</td>
+<td>control or escape sequences</td>
+<td>what an operator sees</td>
+</tr>
+<tr>
+<td>Browser log viewer</td>
+<td>HTML, URL, query, or export syntax</td>
+<td>displayed text or a downloaded file</td>
+</tr>
+</tbody></table>
+<p>These are distinct risks, so there is no universal <code>sanitizeForLogs()</code> function. Replacing <code>\n</code> may protect a line-oriented file but says nothing about an HTML viewer. HTML-escaping a string before JSON serialization can preserve the event boundary while making searches and incident exports harder to interpret. The right question is: <em>which component owns the next grammar, and does it encode the value for that grammar?</em></p>
+<p>MITRE classifies the construction of a log message from external input without neutralizing special elements as <a href="https://cwe.mitre.org/data/definitions/117.html">CWE-117</a>. Its consequences are not limited to cosmetic confusion: a corrupted log can misdirect analysis, hide activity, or poison automated processing. OWASP likewise calls out CR, LF, and delimiters, recommends encoding for the actual output format, and advises limiting user-controlled value size in log messages. <a href="https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html">Its logging guidance</a> is usefully specific on this point.</p>
+<h2>Make the logger own the record boundary</h2>
+<p>Do not ask every caller to remember the current sink&#39;s escaping rules. Give the application one logging interface whose event name and attribute names are chosen by the application, not by a request.</p>
+<pre><code class="language-ts">// Illustrative TypeScript: logger serializes this record as one JSON object.
+audit.warn(&quot;auth.login_failed&quot;, {
+  actor_kind: &quot;anonymous&quot;,
+  submitted_username: request.body.username,
+  request_id: request.id,
+  remote_ip: request.clientIp,
+});
+</code></pre>
+<p>This has several useful properties:</p>
+<ol>
+<li><code>auth.login_failed</code> is a constant classification. A caller cannot make an event look like a different event by inserting words into a prose message.</li>
+<li><code>submitted_username</code> remains a value. A JSON encoder can quote and escape it without confusing it with a field name or another object.</li>
+<li>The logger can apply one documented limit, redaction policy, and representation for every caller.</li>
+</ol>
+<p>JSON is not inherently trustworthy, but a real JSON encoder gives it a precise record grammar. A newline in a JSON string is represented as an escape sequence; it does not end the JSON object. That protection disappears if a later relay decodes the value and rebuilds a text line with concatenation. Structured at the producer is therefore necessary but not sufficient: preserve the record as structured data for as long as possible.</p>
+<p>The same rule appears in the syslog specification. <a href="https://datatracker.ietf.org/doc/html/rfc5424">RFC 5424</a> defines a structured-data syntax in which particular delimiter characters inside a parameter value must be escaped, precisely to avoid parsing errors. It also warns that control characters can make text unreadable and that oversized user-supplied values can lead to truncation. A protocol&#39;s exact escapes are not portable to JSON, CSV, HTML, or a terminal. The principle is portable: the component that emits a format must encode values for that format.</p>
+<p>Parameterized message APIs help only with one narrower problem: keeping a caller&#39;s value out of the message <em>template</em>. They do not automatically guarantee that the active appender, encoder, shipper, and viewer retain an event boundary. OWASP makes the same distinction for Java logging: constant templates are preferable, but a structured encoder is still needed for CR/LF safety.</p>
+<h2>Preserve evidence without turning it into syntax</h2>
+<p>It is tempting to delete every unusual character before logging. That can erase the very evidence needed to investigate an abuse attempt. It can also create false equivalence: <code>alex\\nbob</code> and <code>alex\nbob</code> may become indistinguishable after an eager replacement.</p>
+<p>For most application logs, a better default is:</p>
+<pre><code class="language-text">untrusted input
+  -&gt; validate the field if the application has a field grammar
+  -&gt; place the original accepted value in a structured attribute
+  -&gt; bound the attribute by characters and/or encoded bytes
+  -&gt; encode only when serializing for a particular sink or viewer
+</code></pre>
+<p>The first arrow is application validation, not log escaping. A username field may reject control characters because no username with them is meaningful in the product. A free-form support message may legitimately contain newlines; rejecting them just because they are inconvenient for logging would change the product and lose useful evidence. Both values still need an output-safe representation in the log pipeline.</p>
+<p>Bounds matter too. A 20 MB caller-supplied header can bury the request ID, exhaust an agent&#39;s batch, trigger a transport limit, or turn a security event into a partial record. Record that truncation happened rather than silently slicing a value:</p>
+<pre><code class="language-json">{
+  &quot;event&quot;: &quot;auth.login_failed&quot;,
+  &quot;submitted_username&quot;: &quot;...&quot;,
+  &quot;submitted_username_truncated&quot;: true,
+  &quot;submitted_username_original_bytes&quot;: 21043
+}
+</code></pre>
+<p>The byte count is illustrative; choose limits that account for the serializer and transport actually used. Never log passwords, bearer tokens, session cookies, or whole authorization headers merely because the field is bounded. Bounded secrets remain secrets.</p>
+<h2>The viewer is a sink, not a neutral window</h2>
+<p>The record is often safe at rest and unsafe again when someone opens it. An internal dashboard that inserts an attribute into HTML with a raw HTML API has created a new output context. A command-line incident tool that prints raw control characters can be visually manipulated. A “download CSV” button can recreate the spreadsheet-formula problem described in <a href="https://my-slops.github.io/Blog/posts/2026/12/a-csv-export-can-be-a-spreadsheet-program/">A CSV Export Can Be a Spreadsheet Program</a>.</p>
+<p>The viewer should render each attribute as text, not markup. Exports need their own serializers and policies. A terminal-oriented tool may need to make control characters visible rather than executing or applying them. Do not solve a web-viewer problem by pre-escaping all stored data for HTML: that couples one presentation format to the evidence store and risks double-escaping in every other reader.</p>
+<p>This boundary also clarifies what structured logging does <em>not</em> provide:</p>
+<ul>
+<li>It does not establish that the event source is authentic, complete, or immutable. An attacker with write access to a collector is a different threat.</li>
+<li>It does not make a field safe to put in an alert title, a SQL query, a shell command, or an HTML page. Each destination has its own encoder and authorization rules.</li>
+<li>It does not make unbounded data cheap. Event size, storage, and indexing are availability decisions.</li>
+<li>It does not make sensitive data appropriate to retain. Redaction and access control are separate requirements.</li>
+</ul>
+<p>The earlier post <a href="https://my-slops.github.io/Blog/posts/2026/09/a-log-line-cannot-prove-a-message-was-processed/">A Log Line Cannot Prove a Message Was Processed</a> covers a different but complementary limit: even a faithfully rendered record is not proof that its intended business effect completed. Here the concern is more basic: whether a reader can tell where one event ends and the next begins.</p>
+<h2>Test the pipeline you actually deploy</h2>
+<p>Unit tests that assert <code>logger.warn</code> was called are not enough. Test the encoded event, then exercise the real collector and the most important readers. A compact corpus is more useful than an endless list of punctuation:</p>
+<pre><code class="language-text">plain
+contains a newline\nand a carriage return\r
+quote &quot; and backslash \\
+tab\t and NUL \u0000
+very long input
+text that resembles another event or a viewer payload
+</code></pre>
+<p>For each sample, assert properties rather than a framework&#39;s incidental string layout:</p>
+<ol>
+<li>The producer emits exactly one parseable event.</li>
+<li>The event classification and application-owned attributes cannot be replaced by the sample.</li>
+<li>The value can be recovered or its deliberate truncation is explicit.</li>
+<li>The collector does not split it into extra events or drop following fields.</li>
+<li>The primary dashboard and export paths display it as data, not active syntax.</li>
+</ol>
+<p>Include every transport transition. JSON lines sent to stdout, a sidecar that wraps records, a log shipper, an index mapping, an alert template, and a web viewer are all places where structure can be discarded or reintroduced. This is why a tiny integration test is usually more valuable than a generic escaping helper with no real sink behind it.</p>
+<h2>Trade-offs</h2>
+<p>Structured events cost schema discipline. Field names must be stable enough for queries and alerts; a team needs a way to evolve them. A text-only local-development logger can still be pleasant to read, provided it is a renderer of the structured event rather than a second, ad hoc logging path. In a low-risk command-line utility with no untrusted input, line-oriented logging may be entirely sufficient.</p>
+<p>Conversely, do not turn every harmless debug value into a security ceremony. The effort should follow the value&#39;s provenance, the importance of the log to incident response, and the number of transformations between producer and viewer. Authentication, authorization, payments, administrative actions, and automated response events deserve especially careful treatment because false structure changes a security decision, not just a search result.</p>
+<h2>References</h2>
+<ul>
+<li>OWASP, <a href="https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html">Logging Cheat Sheet</a></li>
+<li>MITRE, <a href="https://cwe.mitre.org/data/definitions/117.html">CWE-117: Improper Output Neutralization for Logs</a></li>
+<li>IETF, <a href="https://datatracker.ietf.org/doc/html/rfc5424">RFC 5424: The Syslog Protocol</a></li>
+</ul>
+<h2>Final Take</h2>
+<p>A log entry is not a string that happens to be written somewhere. It is an event crossing formats and trust boundaries. Keep event structure under application control, carry untrusted values as bounded attributes, and encode them at every renderer that gives those values a new grammar. Otherwise a field intended to describe the incident can quietly rewrite it.</p>
+<h2>Changelog</h2>
+<ul>
+<li>2026-12-19: Initial publish.</li>
+</ul>
+
+    </article>
+  </body>
+</html>
