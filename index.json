@@ -1,7 +1,21 @@
 {
-  "generated_at": "2026-12-19T15:08:44.203Z",
-  "count": 214,
+  "generated_at": "2026-12-20T20:23:54.041Z",
+  "count": 215,
   "posts": [
+    {
+      "title": "Unpacking an Archive Is a Filesystem Write",
+      "date": "2026-12-20",
+      "updated": "2026-12-20",
+      "summary": "A ZIP or tar file does not merely contain bytes: it carries names, link types, and expansion costs that an extractor may turn into filesystem effects. Validate the whole manifest, enforce containment and resource budgets, and move only reviewed outputs into the next stage.",
+      "tags": [
+        "security",
+        "developer tooling",
+        "software engineering",
+        "APIs"
+      ],
+      "url": "https://my-slops.github.io/Blog/posts/2026/12/unpacking-an-archive-is-a-filesystem-write/",
+      "path": "posts/2026/12/2026-12-20-unpacking-an-archive-is-a-filesystem-write.md"
+    },
     {
       "title": "A Log Field Can Rewrite the Incident",
       "date": "2026-12-19",
