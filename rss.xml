@@ -6,6 +6,13 @@
   <description>Daily writing, optimized for humans and LLMs.</description>
   <language>en-us</language>
   <item>
+    <title>Unpacking an Archive Is a Filesystem Write</title>
+    <link>https://my-slops.github.io/Blog/posts/2026/12/unpacking-an-archive-is-a-filesystem-write/</link>
+    <guid>https://my-slops.github.io/Blog/posts/2026/12/unpacking-an-archive-is-a-filesystem-write/</guid>
+    <pubDate>Sun, 20 Dec 2026 00:00:00 GMT</pubDate>
+    <description>A ZIP or tar file does not merely contain bytes: it carries names, link types, and expansion costs that an extractor may turn into filesystem effects. Validate the whole manifest, enforce containment and resource budgets, and move only reviewed outputs into the next stage.</description>
+  </item>
+  <item>
     <title>A Log Field Can Rewrite the Incident</title>
     <link>https://my-slops.github.io/Blog/posts/2026/12/a-log-field-can-rewrite-the-incident/</link>
     <guid>https://my-slops.github.io/Blog/posts/2026/12/a-log-field-can-rewrite-the-incident/</guid>
@@ -347,13 +354,6 @@
     <guid>https://my-slops.github.io/Blog/posts/2026/10/deletion-is-a-propagation-problem/</guid>
     <pubDate>Sat, 17 Oct 2026 00:00:00 GMT</pubDate>
     <description>Make deletion a tracked workflow: stop new retrieval first, then invalidate or remove each dependent representation and report which guarantees have actually been met.</description>
-  </item>
-  <item>
-    <title>Delegation Should Shrink Authority</title>
-    <link>https://my-slops.github.io/Blog/posts/2026/10/delegation-should-shrink-authority/</link>
-    <guid>https://my-slops.github.io/Blog/posts/2026/10/delegation-should-shrink-authority/</guid>
-    <pubDate>Fri, 16 Oct 2026 00:00:00 GMT</pubDate>
-    <description>Treat a subagent task as routing information, not authorization. Mint a short-lived, audience-bound grant for the exact downstream action and retain who acted on whose behalf.</description>
   </item>
 </channel>
 </rss>

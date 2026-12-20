@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://my-slops.github.io/Blog/posts/2026/12/unpacking-an-archive-is-a-filesystem-write/</loc><lastmod>2026-12-20</lastmod></url>
   <url><loc>https://my-slops.github.io/Blog/posts/2026/12/a-log-field-can-rewrite-the-incident/</loc><lastmod>2026-12-19</lastmod></url>
   <url><loc>https://my-slops.github.io/Blog/posts/2026/12/a-json-number-is-not-a-portable-identifier/</loc><lastmod>2026-12-18</lastmod></url>
   <url><loc>https://my-slops.github.io/Blog/posts/2026/12/a-csv-export-can-be-a-spreadsheet-program/</loc><lastmod>2026-12-17</lastmod></url>

@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Unpacking an Archive Is a Filesystem Write | Blog</title>
+    <meta name="description" content="A ZIP or tar file does not merely contain bytes: it carries names, link types, and expansion costs that an extractor may turn into filesystem effects. Validate the whole manifest, enforce containment and resource budgets, and move only reviewed outputs into the next stage." />
+    <link rel="canonical" href="https://my-slops.github.io/Blog/posts/2026/12/unpacking-an-archive-is-a-filesystem-write/" />
+    <style>
+      :root { color-scheme: light dark; }
+      body { font-family: -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; line-height: 1.7; max-width: 760px; margin: 40px auto; padding: 0 16px; }
+      a { color: #0a58ca; text-decoration: none; }
+      a:hover { text-decoration: underline; }
+      .meta { color: #666; font-size: 0.9rem; margin-bottom: 1rem; }
+      .tags { display: flex; gap: 0.5rem; list-style: none; padding: 0; margin: 0.75rem 0 1.25rem; flex-wrap: wrap; }
+      .tags li { background: #eef2ff; color: #3730a3; border-radius: 999px; padding: 0.2rem 0.6rem; font-size: 0.8rem; }
+      article h1, article h2, article h3 { line-height: 1.18; text-wrap: balance; }
+      article h1 { font-size: 2.5rem; margin: 2.4rem 0 0.65rem; }
+      article h2 { font-size: 1.75rem; margin: 2.25rem 0 0.55rem; }
+      article h3 { font-size: 1.3rem; margin: 1.75rem 0 0.45rem; }
+      article p { text-wrap: pretty; }
+      article pre { overflow-x: auto; background: #111827; color: #f9fafb; padding: 0.9rem; border-radius: 8px; }
+      article code { font-family: ui-monospace,SFMono-Regular,Menlo,monospace; }
+      article blockquote { border-left: 4px solid #d1d5db; margin: 1rem 0; padding: 0.2rem 0.9rem; color: #4b5563; }
+      hr { border: 0; border-top: 1px solid #e5e7eb; margin: 2rem 0; }
+    </style>
+  </head>
+  <body>
+    <p><a href="https://my-slops.github.io/Blog/">← Home</a></p>
+    <article>
+      <h1>Unpacking an Archive Is a Filesystem Write</h1>
+      <p class="meta">Dec 20, 2026</p>
+      <ul class="tags"><li>security</li><li>developer tooling</li><li>software engineering</li><li>APIs</li></ul>
+      <h2>TL;DR</h2>
+<p>A team accepts a ZIP of customer documents, writes it to temporary storage, and calls <code>extractAll()</code> before an import job scans the files. It looks like parsing. It is actually a batch of filesystem writes whose paths, object types, and eventual byte count came from an untrusted archive.</p>
+<p>An entry named <code>../../config/worker.yml</code> can escape the intended directory if the extractor joins it carelessly. A link entry can make a later, harmless-looking path write somewhere else. A small compressed upload can expand beyond the worker&#39;s disk or memory budget. These are separate failure modes, so one check for <code>..</code> is not an archive-extraction design.</p>
+<p>Treat extraction as a controlled materialization step: inspect a manifest first, reject unsupported entry kinds and unsafe names, reserve explicit file/count/expanded-size budgets, extract into an isolated fresh directory, and promote only the files the next stage is allowed to consume.</p>
+<h2>A name inside the archive is an instruction</h2>
+<p>The July post <a href="https://my-slops.github.io/Blog/posts/2026/07/the-file-name-is-not-the-file-type/">The File Name Is Not the File Type</a> concerns a client-supplied upload name and the type of its bytes. Archives add another question. They contain <em>many</em> names, often with directory structure and metadata that an extraction library may interpret.</p>
+<p>Consider this simplified worker:</p>
+<pre><code class="language-ts">for (const entry of archive.entries()) {
+  await writeFile(path.join(destination, entry.name), await entry.bytes());
+}
+</code></pre>
+<p>The archive controls <code>entry.name</code>. On a Unix-like host, <code>path.join(destination, &quot;../../config/worker.yml&quot;)</code> does not keep the result under <code>destination</code>. An absolute path is another escape. Windows introduces additional path forms that a Unix-only test may never exercise.</p>
+<p>This is the archive form of path traversal, often called Zip Slip. OWASP&#39;s current path-traversal guidance explicitly calls out archive entries with parent-directory or absolute paths, and recommends checking every entry&#39;s final containment before writing it. <a href="https://cheatsheetseries.owasp.org/cheatsheets/Path_Traversal_Prevention_Cheat_Sheet.html">OWASP Path Traversal Prevention Cheat Sheet</a></p>
+<p>The important model is not “sanitize a filename.” It is “do not grant this artifact authority to select a filesystem target.” Extraction is a translation from an archive namespace into a real filesystem namespace. The destination policy has to own that translation.</p>
+<h2>Validate the manifest before allocating the tree</h2>
+<p>Read entry metadata before opening output files. The exact API differs among ZIP, tar, and language libraries, but the policy is stable. For each archive, decide in advance:</p>
+<table>
+<thead>
+<tr>
+<th>Property</th>
+<th>A conservative default</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Entry name</td>
+<td>Relative, normalized, non-empty, and contained in the extraction root</td>
+</tr>
+<tr>
+<td>Entry kind</td>
+<td>Regular files and directories only unless the product has a reviewed need for others</td>
+</tr>
+<tr>
+<td>Link entries</td>
+<td>Reject symbolic and hard links</td>
+</tr>
+<tr>
+<td>File count</td>
+<td>A finite product limit, including directories if the library exposes them</td>
+</tr>
+<tr>
+<td>Per-file and total expanded bytes</td>
+<td>Explicit limits enforced while streaming, not only from metadata</td>
+</tr>
+<tr>
+<td>Compression/encryption method</td>
+<td>Allow only what the chosen parser supports and the product accepts</td>
+</tr>
+<tr>
+<td>Duplicate or colliding paths</td>
+<td>Reject rather than let archive order decide which content wins</td>
+</tr>
+</tbody></table>
+<p>The last two rows are easy to underestimate. A header may report an expanded size, but the extraction loop must still stop a stream that crosses the budget. A limit based only on compressed upload size is not a limit on the resources the worker will spend after expansion. OWASP&#39;s file-upload guidance specifically notes that, when an application extracts an archive, size limits need to account for decompressed content. <a href="https://cheatsheetseries.owasp.org/cheatsheets/File_Upload_Cheat_Sheet.html">OWASP File Upload Cheat Sheet</a></p>
+<p>Do not silently rewrite unsafe names into safe-looking ones. Mapping <code>../../invoice.pdf</code> to <code>invoice.pdf</code> feels forgiving, but it can create collisions and makes the import&#39;s meaning depend on extractor policy that the sender never saw. Rejection gives the producer a clear contract and leaves an audit trail.</p>
+<h2>A lexical check is necessary, not sufficient</h2>
+<p>A containment check should operate on the resolved destination path, not only on a string search for <code>..</code>. The following is pseudocode; a production implementation must use the path and file-descriptor safety primitives of its own runtime.</p>
+<pre><code class="language-ts">function outputPath(root: string, archiveName: string): string {
+  if (archiveName.includes(&quot;\\0&quot;) || isAbsoluteOnAnyTarget(archiveName)) {
+    throw new Error(&quot;archive entry has an absolute or NUL-containing name&quot;);
+  }
+
+  const candidate = resolve(root, archiveName);
+  const prefix = root.endsWith(separator) ? root : root + separator;
+
+  if (!candidate.startsWith(prefix)) {
+    throw new Error(&quot;archive entry escapes extraction root&quot;);
+  }
+  return candidate;
+}
+</code></pre>
+<p>The check must be applied to every entry, after normalizing according to the platform that will receive the write. Prefix comparisons also need separator awareness: <code>/work/outside</code> starts with <code>/work/out</code>, but is not inside it.</p>
+<p>Even a correct lexical test does not solve links or races. Suppose an archive is allowed to create <code>reports</code> as a symbolic link to another directory, then later contains <code>reports/quarterly.csv</code>. A path that originally appeared beneath the root can be redirected when the write follows the link. Existing writable directories can create a similar time-of-check/time-of-use problem if another process can replace a component between validation and file creation.</p>
+<p>That is why a robust design does more than call <code>resolve</code>. Create a fresh, access-restricted extraction directory that untrusted processes cannot modify; reject link and special-file entries; use the platform&#39;s no-follow/descriptor-relative APIs when they are available; and run extraction with the least filesystem authority possible. If the library exposes a safe-extraction mode, enable it—but verify precisely what it rejects. Go&#39;s standard <code>archive/zip</code>, for example, can report an insecure-path error for non-local names or backslashes when its relevant runtime setting is enabled; that is useful detection, not a complete application policy. <a href="https://pkg.go.dev/archive/zip">Go <code>archive/zip</code> documentation</a></p>
+<h2>Separate extraction from consumption</h2>
+<p>The process that makes archive members visible should not automatically give them the authority to become application inputs, web assets, or executable jobs.</p>
+<p>An import pipeline can use two boundaries:</p>
+<pre><code class="language-text">untrusted archive
+  -&gt; inspect manifest and reserve budgets
+  -&gt; isolated extraction workspace
+  -&gt; validate each allowed file as data for this import
+  -&gt; promote selected outputs under server-chosen names
+  -&gt; importer / previewer / downstream processor
+</code></pre>
+<p>This keeps a malformed or unwanted member from being “accepted” merely because it was physically extracted. If a product accepts only CSV reports, an extracted <code>install.sh</code>, <code>.env</code>, or second nested archive has no reason to be promoted. The importer should enumerate the reviewed workspace, classify each candidate by the format it expects, and write accepted records to a server-owned location. Do not serve the workspace as a download directory or place it on an executable search path.</p>
+<p>The boundary also makes cleanup simpler. Give each archive a unique workspace and delete that specific workspace when the operation reaches a terminal state. A generic shared <code>tmp/extract</code> directory turns stale files, collisions, and cleanup failures into cross-request behavior.</p>
+<h2>Make resource limits part of the request contract</h2>
+<p>Archive handling has at least three resource dimensions that ordinary upload middleware often conflates:</p>
+<ol>
+<li><strong>Input bytes:</strong> how much compressed data the service will accept from the client.</li>
+<li><strong>Manifest complexity:</strong> number of members, path depth, name length, and metadata the service will inspect.</li>
+<li><strong>Materialized bytes:</strong> how much data the extractor may write and the downstream parser may read.</li>
+</ol>
+<p>Set independent budgets for each. A 50 MiB upload limit does not answer how many entries are allowed, how much disk a 50 MiB archive can require, or how long decompression may take. Count actual bytes while copying each regular file, and reserve from a total budget before the next copy begins. Put a deadline and a cancellation path around the job as well; an archive worker that cannot stop is another way an inexpensive request occupies scarce capacity.</p>
+<p>The appropriate numbers are product decisions. A service importing five CSVs might allow 10 files and 100 MiB expanded. A source-code ingestion pipeline may need far more files but should still declare a maximum, isolate parsing, and avoid recursively unpacking arbitrary nested archives by default. The policy should appear in user-facing errors and operational metrics, not exist only as a memory-size accident in a library call.</p>
+<h2>Test the policy as a write policy</h2>
+<p>Happy-path archives are not enough. Build a small adversarial corpus and run it through the deployed extractor, including its container, mounted volumes, and cleanup job:</p>
+<pre><code class="language-text">../escape.txt
+/absolute/path.txt
+dir/../../escape.txt
+two entries with the same normalized destination
+case-colliding names when the target filesystem is case-insensitive
+a symbolic-link entry followed by a nested file entry
+too many entries
+one entry and a total payload that exceed their expanded-byte budgets
+an unexpected regular file type and a nested archive
+</code></pre>
+<p>For each archive, assert more than an error message. Assert that nothing was written outside the dedicated root, no links or special files exist in the workspace, disk and time budgets are respected, the operation reports the rejected entry or limit, and a retry starts from a new empty workspace. If a safety control cannot be tested against the actual extraction library, it is not yet a reliable control.</p>
+<h2>Trade-offs</h2>
+<p>Some products genuinely need archives with symlinks, permissions, or source-tree layouts. A package manager, backup restore tool, or build system cannot simply reject every non-regular entry. Those products need a narrower, format-aware policy and usually a stronger sandbox than a document importer. “Support tar files” is not a sufficient requirement; decide which metadata semantics the product intends to honor.</p>
+<p>For a small internal tool that accepts a handful of trusted exports, a full sandbox may be disproportionate. It still needs path containment, quotas, and a unique workspace, because trust can change when the tool is reused or automated. Conversely, a disposable container is valuable isolation but not a substitute for limits: it can still exhaust its own disk, CPU quota, or shared backing storage.</p>
+<p>The goal is not to make archives unusable. It is to make the files they create deliberate. The same archive can be a convenient batch format when its manifest is treated as untrusted input and a dangerous capability when it is treated as a directory tree the sender is entitled to materialize.</p>
+<h2>References</h2>
+<ul>
+<li>OWASP, <a href="https://cheatsheetseries.owasp.org/cheatsheets/Path_Traversal_Prevention_Cheat_Sheet.html">Path Traversal Prevention Cheat Sheet</a></li>
+<li>OWASP, <a href="https://cheatsheetseries.owasp.org/cheatsheets/File_Upload_Cheat_Sheet.html">File Upload Cheat Sheet</a></li>
+<li>Go Project, <a href="https://pkg.go.dev/archive/zip"><code>archive/zip</code> package documentation</a></li>
+<li>This repository, <a href="https://my-slops.github.io/Blog/posts/2026/07/the-file-name-is-not-the-file-type/">The File Name Is Not the File Type</a></li>
+</ul>
+<h2>Final Take</h2>
+<p>An archive is not merely a compressed blob of files. It is an untrusted proposal for a filesystem tree and a request to spend resources creating it. Review that proposal before writing anything: own the destination mapping, reject entries whose semantics you do not support, bound the work, and promote only validated outputs. That is the difference between parsing an upload and letting an upload author your disk.</p>
+<h2>Changelog</h2>
+<ul>
+<li>2026-12-20: Initial publish.</li>
+</ul>
+
+    </article>
+  </body>
+</html>
