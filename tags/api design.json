@@ -1,7 +1,21 @@
 {
   "tag": "api design",
-  "count": 36,
+  "count": 37,
   "posts": [
+    {
+      "title": "When One JSON Object Means Two Different Things",
+      "date": "2026-12-21",
+      "updated": "2026-12-21",
+      "summary": "A JSON object with repeated names has no portable meaning: one component may keep the first value, another the last, and another all pairs. Define and enforce a duplicate-name rejection rule while the raw structure is still visible.",
+      "tags": [
+        "API design",
+        "security",
+        "data contracts",
+        "developer tooling"
+      ],
+      "url": "https://my-slops.github.io/Blog/posts/2026/12/when-one-json-object-means-two-different-things/",
+      "path": "posts/2026/12/2026-12-21-when-one-json-object-means-two-different-things.md"
+    },
     {
       "title": "A JSON Number Is Not a Portable Identifier",
       "date": "2026-12-18",

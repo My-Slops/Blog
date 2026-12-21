@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>When One JSON Object Means Two Different Things | Blog</title>
+    <meta name="description" content="A JSON object with repeated names has no portable meaning: one component may keep the first value, another the last, and another all pairs. Define and enforce a duplicate-name rejection rule while the raw structure is still visible." />
+    <link rel="canonical" href="https://my-slops.github.io/Blog/posts/2026/12/when-one-json-object-means-two-different-things/" />
+    <style>
+      :root { color-scheme: light dark; }
+      body { font-family: -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; line-height: 1.7; max-width: 760px; margin: 40px auto; padding: 0 16px; }
+      a { color: #0a58ca; text-decoration: none; }
+      a:hover { text-decoration: underline; }
+      .meta { color: #666; font-size: 0.9rem; margin-bottom: 1rem; }
+      .tags { display: flex; gap: 0.5rem; list-style: none; padding: 0; margin: 0.75rem 0 1.25rem; flex-wrap: wrap; }
+      .tags li { background: #eef2ff; color: #3730a3; border-radius: 999px; padding: 0.2rem 0.6rem; font-size: 0.8rem; }
+      article h1, article h2, article h3 { line-height: 1.18; text-wrap: balance; }
+      article h1 { font-size: 2.5rem; margin: 2.4rem 0 0.65rem; }
+      article h2 { font-size: 1.75rem; margin: 2.25rem 0 0.55rem; }
+      article h3 { font-size: 1.3rem; margin: 1.75rem 0 0.45rem; }
+      article p { text-wrap: pretty; }
+      article pre { overflow-x: auto; background: #111827; color: #f9fafb; padding: 0.9rem; border-radius: 8px; }
+      article code { font-family: ui-monospace,SFMono-Regular,Menlo,monospace; }
+      article blockquote { border-left: 4px solid #d1d5db; margin: 1rem 0; padding: 0.2rem 0.9rem; color: #4b5563; }
+      hr { border: 0; border-top: 1px solid #e5e7eb; margin: 2rem 0; }
+    </style>
+  </head>
+  <body>
+    <p><a href="https://my-slops.github.io/Blog/">← Home</a></p>
+    <article>
+      <h1>When One JSON Object Means Two Different Things</h1>
+      <p class="meta">Dec 21, 2026</p>
+      <ul class="tags"><li>API design</li><li>security</li><li>data contracts</li><li>developer tooling</li></ul>
+      <h2>TL;DR</h2>
+<p>This request is valid enough for many JSON parsers to accept:</p>
+<pre><code class="language-json">{&quot;approval&quot;:&quot;denied&quot;,&quot;approval&quot;:&quot;granted&quot;}
+</code></pre>
+<p>It does not, however, have one portable meaning. One receiver can retain the first value, another the last, and another every name/value pair. A typed DTO, a JSON Schema validator, or an authorization check that runs <em>after</em> ordinary parsing may see only the value its parser happened to keep.</p>
+<p>For request bodies, events, configuration documents, and signed JSON where a field changes behavior, reject duplicate member names before converting JSON into the runtime&#39;s ordinary map or object. Make that rejection part of the protocol boundary, then test it at every parser boundary that receives raw JSON.</p>
+<h2>The disagreement occurs before validation</h2>
+<p>Imagine an API path with two independently implemented stages:</p>
+<pre><code class="language-text">client JSON
+  -&gt; gateway inspection
+  -&gt; application parser
+  -&gt; schema validation and authorization
+</code></pre>
+<p>The gateway receives this body:</p>
+<pre><code class="language-json">{
+  &quot;operation&quot;: &quot;preview&quot;,
+  &quot;operation&quot;: &quot;transfer&quot;,
+  &quot;amount&quot;: 5000
+}
+</code></pre>
+<p>If its parser keeps the first <code>operation</code>, a rule might classify the request as a preview. If the service&#39;s parser keeps the last one, the business handler sees a transfer. Neither component needs to be buggy for the pipeline to disagree; the input gave them a choice the protocol did not close.</p>
+<p>This is not a claim that every gateway behaves that way. Many widely used parsers keep the last occurrence, some reject a duplicate, and some expose every pair. That variation is precisely the risk. The JSON standard says object names <strong>SHOULD</strong> be unique and notes that receivers of duplicates can report the last pair, fail, or expose all pairs. An object with unique names is the interoperable case. <a href="https://www.rfc-editor.org/rfc/rfc8259#section-4">RFC 8259, section 4</a></p>
+<p>The usual order makes the defect hard to notice:</p>
+<pre><code class="language-text">raw text with two &quot;operation&quot; members
+  -&gt; generic JSON parser creates { operation: &quot;transfer&quot;, amount: 5000 }
+  -&gt; schema validates one operation field
+  -&gt; authorization evaluates &quot;transfer&quot;
+</code></pre>
+<p>Once the object exists, it may be impossible to tell whether the client sent one <code>operation</code> member or two. A schema can validate the value that survived parsing; it cannot recover discarded structure. That is why this is not merely a schema-rule question.</p>
+<h2>JSON&#39;s grammar is more permissive than a safe interchange contract</h2>
+<p>JSON&#39;s grammar describes a sequence of members. It does not use a map as its wire representation. RFC 8259 deliberately gives an interoperability recommendation rather than an absolute grammar prohibition, so accepting a repeated name does not necessarily make a parser nonconforming. It does mean that a protocol which needs one shared meaning must impose its own constraint.</p>
+<p>I-JSON does exactly that: object members <strong>MUST NOT</strong> have duplicate names, after escape sequences have been processed. In other words, these collide:</p>
+<pre><code class="language-json">{&quot;role&quot;:&quot;reader&quot;,&quot;r\u006fle&quot;:&quot;admin&quot;}
+</code></pre>
+<p>The spelling changed, but the decoded member name is the same. <a href="https://www.rfc-editor.org/rfc/rfc7493#section-2.3">RFC 7493, section 2.3</a></p>
+<p>That distinction matters because a superficial pre-parse check such as searching the raw body for repeated bytes is not an implementation. It misses escaped names, nesting, whitespace, and string contents that happen to resemble property syntax. Use a real JSON tokenizer or parser mode that exposes object pairs; do not turn a wire-format security rule into a regular expression.</p>
+<h2>Reject while the pairs are still visible</h2>
+<p>The best boundary is the first component that turns untrusted bytes into an application value. It should apply the duplicate-name rule recursively, before its output reaches a generic object model, cache key, policy engine, or logger.</p>
+<p>Python&#39;s standard decoder illustrates the shape. Its default behavior accepts repeated names and retains the last one, but its <code>object_pairs_hook</code> receives the pairs in each object and can reject them. <a href="https://docs.python.org/3/library/json.html#repeated-names-within-an-object">Python <code>json</code> documentation</a></p>
+<pre><code class="language-python">import json
+
+def reject_duplicate_names(pairs):
+    result = {}
+    for name, value in pairs:
+        if name in result:
+            raise ValueError(f&quot;duplicate JSON member name: {name!r}&quot;)
+        result[name] = value
+    return result
+
+payload = json.loads(raw_body, object_pairs_hook=reject_duplicate_names)
+</code></pre>
+<p>This example is small on purpose. It makes two important choices visible:</p>
+<ol>
+<li>The check runs as objects are built, so it also covers nested objects.</li>
+<li>The comparison is on decoded names, so <code>&quot;role&quot;</code> and <code>&quot;r\\u006fle&quot;</code> cannot become two fields accidentally.</li>
+</ol>
+<p>The exact API varies by runtime. Some libraries have a strict duplicate-detection option; others require a streaming parser, an event-based parser, or a wrapper around object construction. The invariant should be independent of the library: an untrusted JSON boundary produces either a value with unique member names at every object level or a rejection. Do not parse leniently and try to inspect the resulting map afterward.</p>
+<p>For a public protocol, say the rule plainly in its contract:</p>
+<pre><code class="language-text">Each JSON object MUST contain unique member names after JSON string decoding.
+Requests or events that violate this rule are rejected before schema validation,
+authorization, or side effects.
+</code></pre>
+<p>That sentence is more useful than documenting which implementation happens to be deployed today. It tells SDK authors, edge teams, and downstream consumers which inputs are outside the contract.</p>
+<h2>A valid signature can preserve an ambiguous message</h2>
+<p>Cryptographic authentication does not repair a representation whose semantics are under-specified. A body HMAC can prove that a sender emitted every byte of this message:</p>
+<pre><code class="language-json">{&quot;tier&quot;:&quot;basic&quot;,&quot;tier&quot;:&quot;enterprise&quot;}
+</code></pre>
+<p>It cannot make independent parsers agree which tier the message denotes. The signature answers “did this body arrive unmodified under the signing key?” The duplicate-name rule answers “does this body have an accepted application meaning?” They are separate checks.</p>
+<p>This is especially important for systems that canonicalize JSON before signing. The JSON Canonicalization Scheme constrains its input to I-JSON and therefore requires JSON objects not to contain duplicate property names. Canonicalization is only deterministic after the system has rejected ambiguous input. <a href="https://www.rfc-editor.org/rfc/rfc8785#section-3.1">RFC 8785, section 3.1</a></p>
+<p>The same sequencing applies to webhook handling. Capture and verify the protocol&#39;s specified representation first, then use a duplicate-aware parse before dispatching the event. <a href="https://my-slops.github.io/Blog/posts/2026/11/what-exactly-did-your-webhook-signature-verify/">What Exactly Did Your Webhook Signature Verify?</a> covers the earlier byte-authentication boundary; it does not eliminate the need to define the parsed message&#39;s semantics.</p>
+<p>There are cases where an event&#39;s producer is fully trusted and all consumers use the same deliberately chosen parser. Even there, rejecting duplicates is usually cheap insurance against an accidental library swap, an observability sidecar, or a migration that adds a second parser. The main exception is a legacy protocol that explicitly assigns a meaning to duplicates. Preserve that meaning end to end or translate it at one controlled boundary; silently applying a new rejection policy can itself be a breaking change.</p>
+<h2>Test the parser boundary, not just the schema</h2>
+<p>A conventional schema suite will likely contain a fixture like this:</p>
+<pre><code class="language-json">{&quot;operation&quot;:&quot;transfer&quot;,&quot;amount&quot;:5000}
+</code></pre>
+<p>It should also contain the inputs that an object model normally hides:</p>
+<pre><code class="language-text">Given: {&quot;operation&quot;:&quot;preview&quot;,&quot;operation&quot;:&quot;transfer&quot;}
+When: the public HTTP handler receives it
+Then: the handler rejects it before authorization or side effects
+
+Given: {&quot;outer&quot;:{&quot;mode&quot;:&quot;safe&quot;,&quot;mode&quot;:&quot;unsafe&quot;}}
+When: the parser processes a nested object
+Then: the same rejection occurs
+
+Given: {&quot;role&quot;:&quot;reader&quot;,&quot;r\\u006fle&quot;:&quot;admin&quot;}
+When: JSON escapes are decoded
+Then: the handler recognizes duplicate member names and rejects it
+
+Given: a signed event with duplicate member names
+When: signature verification succeeds
+Then: parsing still rejects the event before dispatch
+</code></pre>
+<p>Run those fixtures at every raw-JSON boundary: public APIs, webhook receivers, queue consumers, configuration loaders, and gateways that parse bodies before forwarding them. A unit test for the application parser is necessary, but it cannot prove that an upstream component will not interpret the body differently first.</p>
+<p>Also record the rejection without storing the full body by default. A bounded reason such as <code>duplicate_json_member</code>, the route, a request ID, and perhaps the duplicate name are usually enough to diagnose a client contract bug. Raw payloads can contain credentials or customer data, and their logging creates a different boundary to secure.</p>
+<h2>Trade-offs</h2>
+<p>Strict duplicate rejection reduces permissiveness. A previously accepted client might have unknowingly relied on last-wins behavior, and a migration from a lenient parser can expose it. Treat that as a compatibility change: measure rejections in a report-only path where appropriate, notify owners, and publish a cutoff rather than surprising every integration at once.</p>
+<p>Not every JSON document needs a hand-built streaming parser. If an internal configuration file is generated and consumed by one tightly controlled process, a default decoder may be enough. The cost rises when the same document crosses teams, languages, proxies, signature verifiers, or policy engines—exactly the places where “we all happen to use the same parser” stops being a meaningful guarantee.</p>
+<p>The principle is narrower than “JSON is unsafe.” JSON with unique member names is widely interoperable. The problem begins when a protocol leaves a security-relevant choice to whichever parser sees the document next.</p>
+<h2>References</h2>
+<ul>
+<li>IETF, <a href="https://www.rfc-editor.org/rfc/rfc8259#section-4">RFC 8259: The JavaScript Object Notation (JSON) Data Interchange Format</a></li>
+<li>IETF, <a href="https://www.rfc-editor.org/rfc/rfc7493#section-2.3">RFC 7493: The I-JSON Message Format</a></li>
+<li>IETF, <a href="https://www.rfc-editor.org/rfc/rfc8785#section-3.1">RFC 8785: JSON Canonicalization Scheme</a></li>
+<li>Python Software Foundation, <a href="https://docs.python.org/3/library/json.html#repeated-names-within-an-object"><code>json</code> — JSON encoder and decoder</a></li>
+<li>This repository, <a href="https://my-slops.github.io/Blog/posts/2026/11/what-exactly-did-your-webhook-signature-verify/">What Exactly Did Your Webhook Signature Verify?</a></li>
+</ul>
+<h2>Final Take</h2>
+<p>An object is not a protocol contract merely because a JSON parser constructed one. If a field affects authorization, routing, execution, or signed data, the system needs one unambiguous meaning before any of those decisions run.</p>
+<p>Reject duplicate JSON names at the first parse boundary. Then a gateway, validator, signer, and application can disagree about ordinary implementation details without disagreeing about what the message said.</p>
+<h2>Changelog</h2>
+<ul>
+<li>2026-12-21: Initial publication.</li>
+</ul>
+
+    </article>
+  </body>
+</html>
