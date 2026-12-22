@@ -6,6 +6,13 @@
   <description>Daily writing, optimized for humans and LLMs.</description>
   <language>en-us</language>
   <item>
+    <title>Rotating a Key Does Not Rotate Your Data</title>
+    <link>https://my-slops.github.io/Blog/posts/2026/12/rotating-a-key-does-not-rotate-your-data/</link>
+    <guid>https://my-slops.github.io/Blog/posts/2026/12/rotating-a-key-does-not-rotate-your-data/</guid>
+    <pubDate>Tue, 22 Dec 2026 00:00:00 GMT</pubDate>
+    <description>Treat an encryption-key rotation as two separate jobs: select the version for new writes, then account for every old ciphertext dependency before retiring old key material. A green rotation event does not prove either that stored data was re-encrypted or that old data remains recoverable.</description>
+  </item>
+  <item>
     <title>When One JSON Object Means Two Different Things</title>
     <link>https://my-slops.github.io/Blog/posts/2026/12/when-one-json-object-means-two-different-things/</link>
     <guid>https://my-slops.github.io/Blog/posts/2026/12/when-one-json-object-means-two-different-things/</guid>
@@ -347,13 +354,6 @@
     <guid>https://my-slops.github.io/Blog/posts/2026/10/agent-evals-need-tool-states-not-just-tool-outputs/</guid>
     <pubDate>Mon, 19 Oct 2026 00:00:00 GMT</pubDate>
     <description>A tool result is more than data. It carries evidence about coverage, authority, and whether an external effect happened. Build agent eval cases around those states, then grade both the next action and the claim the agent makes to the user.</description>
-  </item>
-  <item>
-    <title>A Webhook Retry Must Not Become a New Snapshot</title>
-    <link>https://my-slops.github.io/Blog/posts/2026/10/a-webhook-retry-must-not-become-a-new-snapshot/</link>
-    <guid>https://my-slops.github.io/Blog/posts/2026/10/a-webhook-retry-must-not-become-a-new-snapshot/</guid>
-    <pubDate>Sun, 18 Oct 2026 00:00:00 GMT</pubDate>
-    <description>Keep event facts separate from delivery attempts. A retry may have new transport metadata, but it needs the same event identity and event-time payload—or an explicitly thin contract that tells consumers to fetch current state.</description>
   </item>
 </channel>
 </rss>

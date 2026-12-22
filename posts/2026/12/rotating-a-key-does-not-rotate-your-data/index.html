@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Rotating a Key Does Not Rotate Your Data | Blog</title>
+    <meta name="description" content="Treat an encryption-key rotation as two separate jobs: select the version for new writes, then account for every old ciphertext dependency before retiring old key material. A green rotation event does not prove either that stored data was re-encrypted or that old data remains recoverable." />
+    <link rel="canonical" href="https://my-slops.github.io/Blog/posts/2026/12/rotating-a-key-does-not-rotate-your-data/" />
+    <style>
+      :root { color-scheme: light dark; }
+      body { font-family: -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; line-height: 1.7; max-width: 760px; margin: 40px auto; padding: 0 16px; }
+      a { color: #0a58ca; text-decoration: none; }
+      a:hover { text-decoration: underline; }
+      .meta { color: #666; font-size: 0.9rem; margin-bottom: 1rem; }
+      .tags { display: flex; gap: 0.5rem; list-style: none; padding: 0; margin: 0.75rem 0 1.25rem; flex-wrap: wrap; }
+      .tags li { background: #eef2ff; color: #3730a3; border-radius: 999px; padding: 0.2rem 0.6rem; font-size: 0.8rem; }
+      article h1, article h2, article h3 { line-height: 1.18; text-wrap: balance; }
+      article h1 { font-size: 2.5rem; margin: 2.4rem 0 0.65rem; }
+      article h2 { font-size: 1.75rem; margin: 2.25rem 0 0.55rem; }
+      article h3 { font-size: 1.3rem; margin: 1.75rem 0 0.45rem; }
+      article p { text-wrap: pretty; }
+      article pre { overflow-x: auto; background: #111827; color: #f9fafb; padding: 0.9rem; border-radius: 8px; }
+      article code { font-family: ui-monospace,SFMono-Regular,Menlo,monospace; }
+      article blockquote { border-left: 4px solid #d1d5db; margin: 1rem 0; padding: 0.2rem 0.9rem; color: #4b5563; }
+      hr { border: 0; border-top: 1px solid #e5e7eb; margin: 2rem 0; }
+    </style>
+  </head>
+  <body>
+    <p><a href="https://my-slops.github.io/Blog/">← Home</a></p>
+    <article>
+      <h1>Rotating a Key Does Not Rotate Your Data</h1>
+      <p class="meta">Dec 22, 2026</p>
+      <ul class="tags"><li>security</li><li>data modeling</li><li>reliability</li><li>operations</li><li>developer tooling</li></ul>
+      <h2>TL;DR</h2>
+<p>An encryption-key rotation often has a deliberately modest immediate effect: a new key version becomes the one used for future encryption, while old versions remain available to decrypt old ciphertext. That preserves availability, but it means a dashboard event saying <code>rotation_succeeded</code> says almost nothing about the data already in databases, object storage, queues, replicas, and backups.</p>
+<p>Treat rotation as two different jobs:</p>
+<ol>
+<li><strong>Forward protection:</strong> decide which key version protects newly written data.</li>
+<li><strong>Historical disposition:</strong> identify every retained ciphertext that depends on an old version, then intentionally retain, re-encrypt, expire, or destroy it according to the reason for rotation.</li>
+</ol>
+<p>Do not retire old key material merely because a new version is primary. Retire it only when the remaining ciphertext inventory and the recovery promise make that safe.</p>
+<h2>The scheduler changed a default, not necessarily the estate</h2>
+<p>Consider a customer record encrypted with a locally generated data-encryption key (DEK). The application stores three things together:</p>
+<pre><code class="language-text">ciphertext
+wrapped DEK
+key-encryption-key reference and version
+</code></pre>
+<p>The DEK encrypts the record; a key-encryption key (KEK) in a key-management service wraps that DEK. This is a common envelope-encryption arrangement. Google Cloud&#39;s documentation describes the same shape: encrypt the data with a DEK, wrap the DEK with a KEK, and retain the encrypted data with the wrapped DEK. <a href="https://cloud.google.com/kms/docs/envelope-encryption">Google Cloud: Envelope encryption</a></p>
+<p>At 09:00, a rotation makes version <code>v7</code> of the KEK primary. A write at 09:01 can create a fresh DEK and wrap it with <code>v7</code>. The customer records written yesterday still contain DEKs wrapped by <code>v6</code>. Nothing about changing the primary version changes those existing bytes.</p>
+<p>That behavior is normal, not evidence that the key manager failed. Google Cloud states directly that rotating a key does not automatically re-encrypt data protected by earlier versions. Old versions remain usable until they are deliberately disabled or destroyed. <a href="https://cloud.google.com/kms/docs/key-rotation">Google Cloud: Key rotation</a></p>
+<p>Even the word <em>rotation</em> can hide material differences. AWS KMS automatic rotation changes backing key material for future encryption while transparently selecting the historical material needed to decrypt existing ciphertext; it does not re-encrypt protected data or rotate generated data keys. <a href="https://docs.aws.amazon.com/kms/latest/developerguide/rotate-keys.html">AWS KMS: Rotate keys</a> For a cloud service that uses a customer-managed key, the service may re-wrap old DEKs, use the new version only for future data, or keep using the original version depending on that service and resource type. <a href="https://cloud.google.com/kms/docs/cmek-rotation">Google Cloud: CMEK key rotation</a></p>
+<p>So “we rotate our keys every 90 days” is not a complete security property. Ask the operational question hidden behind it: <strong>which ciphertext can still be decrypted by each old key version, and is that acceptable?</strong></p>
+<h2>Why the reason for rotation changes the plan</h2>
+<p>A scheduled rotation and a suspected key compromise should not automatically produce the same runbook.</p>
+<p>For a routine cryptoperiod policy, retaining older material to serve historical records may be the intended design. The system is trying to limit the material used for <em>new</em> encryption while preserving normal reads and restores. AWS KMS, for example, retains prior material for decryption within the same logical KMS key, which makes application migration unnecessary but also means the old protected data remains readable through that key. <a href="https://docs.aws.amazon.com/kms/latest/developerguide/rotate-keys.html">AWS KMS: Rotate keys</a></p>
+<p>For a suspected compromise, leaving sensitive ciphertext dependent on the exposed material may defeat the objective. The work may need to include re-encrypting active data, handling copies, changing access policy, investigating what the attacker could have read, and deciding whether old backups can remain recoverable. Google Cloud&#39;s re-encryption guidance makes this ordering explicit: rotate, use the old version to decrypt, re-encrypt with the new primary version, and only then disable or schedule destruction of the old version. <a href="https://cloud.google.com/kms/docs/re-encrypt-data">Google Cloud: Re-encrypting data</a></p>
+<p>Neither response is universally right. Some systems cannot afford to re-encrypt a petabyte before the next business day. Some legal or recovery requirements make an old backup necessary. The mistake is treating a rotation timestamp as if it chose between those constraints.</p>
+<h2>A key version needs a ciphertext inventory</h2>
+<p>The useful unit of planning is not just a key record. It is the relationship between a key version and the ciphertext that still needs it.</p>
+<p>For each encryption boundary, make the relationship inspectable:</p>
+<table>
+<thead>
+<tr>
+<th>Store or flow</th>
+<th>What to record</th>
+<th>Why it matters</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Primary application data</td>
+<td>Ciphertext format, key/version or wrapped-DEK reference, creation time</td>
+<td>Selects an exact migration set instead of guessing from a deployment date.</td>
+</tr>
+<tr>
+<td>Object storage and derived files</td>
+<td>Object generation/version and encryption metadata</td>
+<td>An overwritten object name can hide an older encrypted version.</td>
+</tr>
+<tr>
+<td>Queues and dead-letter stores</td>
+<td>Encryption boundary, retention, replay policy</td>
+<td>An old message can become unreadable only when someone tries to replay it.</td>
+</tr>
+<tr>
+<td>Replicas, exports, analytics copies</td>
+<td>Copy identity, owner, and freshness</td>
+<td>Re-encrypting the primary does not update an independent copy.</td>
+</tr>
+<tr>
+<td>Backups</td>
+<td>Backup point, encryption dependency, restoration path</td>
+<td>Destroying an old version can convert a recoverable incident into permanent data loss.</td>
+</tr>
+</tbody></table>
+<p>The exact schema is provider-specific. It may be an explicit <code>key_version</code> column, a wrapped-DEK header, object metadata, or an inventory API from a storage service. What matters is that a retirement decision has evidence. “Most data should have been rewritten by now” is not evidence when a cold partition, attachment, or backup becomes important three months later.</p>
+<p>If the storage format cannot identify its decrypting version directly, create a bounded migration register rather than inferring it from wall-clock time. For example:</p>
+<pre><code class="language-text">migration batch: 2026-q4-customer-records
+selection rule:  encrypted_at &lt; rotation_cutover AND key_version = v6
+source snapshot: customer-records@2026-12-22T14:00:00Z
+completed:       8,420,991 / 8,421,013
+exceptions:      22 records held for legal review
+verification:    decrypt-and-authenticate sample plus count by version
+</code></pre>
+<p>This is not ceremony. It answers questions an incident reviewer will otherwise have to reconstruct from logs: which records were in scope, which were not, and why the old version is still enabled.</p>
+<h2>Re-encryption is a data migration with cryptographic failure modes</h2>
+<p>It is tempting to write a job that reads a row, decrypts it, encrypts it with the new key, and overwrites the row. That is the happy path, but it leaves several decisions implicit:</p>
+<pre><code class="language-text">read immutable record version N
+  -&gt; decrypt and authenticate with its recorded old key reference
+  -&gt; encrypt with the chosen current version
+  -&gt; write replacement with a new ciphertext/version marker
+  -&gt; commit only if the record is still version N
+</code></pre>
+<p>The compare-and-swap condition matters when the record can change while the migration runs. Without it, a background re-encryptor can overwrite a legitimate newer update with an older plaintext snapshot. The data migration rules still apply even though the application-visible value is intended to remain identical.</p>
+<p>Keep the new ciphertext&#39;s metadata together with the bytes needed to decrypt it: algorithm or format version, nonce/IV as applicable, authentication tag, wrapped-DEK reference, and key identifier/version when the design exposes one. Do not rely on a currently configured default to interpret historical ciphertext. Defaults change; stored data outlives them.</p>
+<p>Treat authentication failures as data-integrity events, not rows to skip quietly. A migration that reports 99.99% success but silently drops records it cannot authenticate may make the dashboard look safe while permanently reducing recoverability. Quarantine failures with bounded identifying metadata, halt if the error rate exceeds a predeclared threshold, and retain an auditable record of which ciphertext was not migrated.</p>
+<p>The same care applies to re-wrapping a DEK versus re-encrypting bulk data. Re-wrapping an existing DEK with a new KEK can be much cheaper because the large ciphertext need not move. It can be a sound design when the goal is to remove dependence on the old KEK. It does <strong>not</strong> change the cryptoperiod or exposure history of the DEK itself. Be explicit about which layer is being rotated and what threat it addresses.</p>
+<h2>Backups are not an exception to the retirement decision</h2>
+<p>Backups create the hardest tension. They are precisely the old data you may need when current systems are unavailable, yet they can keep an old decryption dependency alive long after primary data has moved.</p>
+<p>There are only a few honest options:</p>
+<ul>
+<li>Preserve the old key material, with access controls and an explicit end date, so a permitted backup can still be restored.</li>
+<li>Re-encrypt or recreate backup artifacts under a new dependency, then verify a restore through the new key path.</li>
+<li>Declare the older backup unrecoverable and remove it under an approved retention and incident policy.</li>
+</ul>
+<p>The first option is often right for a scheduled rotation. The third may be necessary after a severe compromise, but it is a data-loss decision, not routine key hygiene. Google Cloud warns that destroying a key version still in use can cause permanent loss, and requires confirming that the version is no longer needed before destruction. <a href="https://cloud.google.com/kms/docs/key-rotation">Google Cloud: Key rotation</a></p>
+<p>This is why an encrypted-backup test must include the decryption path. A restore exercise that reads a backup only while an old key happens to remain enabled does not prove the planned post-retirement state. <a href="https://my-slops.github.io/Blog/posts/2026/12/the-backup-dashboard-is-missing-the-recovery-test/">The Backup Dashboard Is Missing the Recovery Test</a> covers the broader recovery distinction: an artifact is not usable recovery until it has been restored and checked through the promised application boundary.</p>
+<h2>Define a retirement proof before you disable anything</h2>
+<p>Do not make “last key rotation date” the completion metric. For every old version, define a completion claim you can test:</p>
+<pre><code class="language-text">Old key version v6 is not required by:
+  - live primary data in the retained scope
+  - replicas, exports, and retained object versions
+  - recoverable queues and dead-letter messages
+  - backups within the declared recovery window
+  - an approved legal-hold or archival exception
+
+and a controlled restoration/decryption check passes without v6.
+</code></pre>
+<p>That proof can be partial by design. An archive with a seven-year legal hold might intentionally remain on an old version, with that version held in a restricted processing-only state. NIST&#39;s key-management guidance distinguishes a key&#39;s ability to protect new data from its ability to process existing protected data; the lifecycle need not be a single on/off switch. <a href="https://doi.org/10.6028/NIST.SP.800-57pt1r5">NIST SP 800-57 Part 1 Rev. 5</a></p>
+<p>The important thing is that the exception is named. A version retained for a specific recovery or retention purpose is very different from a version that was forgotten because nobody knew which data needed it.</p>
+<p>Test the plan in the direction failure will take:</p>
+<pre><code class="language-text">Given: an object, row, message, and backup created before the cutover
+When: the current key version is used for all new writes
+Then: each old item has an intentional disposition and an observable version dependency
+
+Given: the old-version migration claims completion
+When: the old version is blocked in an isolated recovery exercise
+Then: current production-scope data and the promised restore path still work
+
+Given: an approved archival exception still requires the old version
+When: an ordinary application identity attempts decryption
+Then: access is denied; only the documented recovery path may use it
+</code></pre>
+<p>The final test prevents a common half-success: reducing access in a policy document while leaving broad production roles able to decrypt every historical record anyway.</p>
+<h2>Trade-offs</h2>
+<p>Version inventories, migration jobs, and key-path restore drills add cost. Re-encrypting large data sets can consume I/O and KMS quota. Re-wrapping may be cheaper but may not satisfy a requirement to rotate lower-level data keys or to respond to an actual compromise. Keeping legacy material for backups preserves availability while extending the window in which a compromise could matter.</p>
+<p>For low-risk data with a managed service whose documented rotation behavior meets the threat model, automatic rotation plus a tested restore path can be enough. Do not build a custom encryption migration system merely because a provider exposes a rotation button.</p>
+<p>But for data whose confidentiality depends on being able to retire an old version—tenant secrets, regulated records, customer-managed encryption boundaries, or a compromised key—the migration is the work. The rotation event is only its starting gun.</p>
+<h2>References</h2>
+<ul>
+<li>Google Cloud, <a href="https://cloud.google.com/kms/docs/envelope-encryption">Envelope encryption</a></li>
+<li>Google Cloud, <a href="https://cloud.google.com/kms/docs/key-rotation">Key rotation</a></li>
+<li>Google Cloud, <a href="https://cloud.google.com/kms/docs/re-encrypt-data">Re-encrypting data</a></li>
+<li>Google Cloud, <a href="https://cloud.google.com/kms/docs/cmek-rotation">CMEK key rotation</a></li>
+<li>AWS Key Management Service, <a href="https://docs.aws.amazon.com/kms/latest/developerguide/rotate-keys.html">Rotate keys</a></li>
+<li>NIST, <a href="https://doi.org/10.6028/NIST.SP.800-57pt1r5">SP 800-57 Part 1 Rev. 5: Recommendation for Key Management</a></li>
+<li>This repository, <a href="https://my-slops.github.io/Blog/posts/2026/12/the-backup-dashboard-is-missing-the-recovery-test/">The Backup Dashboard Is Missing the Recovery Test</a></li>
+</ul>
+<h2>Final Take</h2>
+<p>New encryption needs a current key. Old ciphertext needs an explicit fate.</p>
+<p>Keep those as separate operational facts. Rotate the default for future writes, inventory the data that still relies on prior versions, and prove the recovery path you intend to preserve. Only then does disabling an old key become a security decision instead of an irreversible guess.</p>
+<h2>Changelog</h2>
+<ul>
+<li>2026-12-22: Initial publication.</li>
+</ul>
+
+    </article>
+  </body>
+</html>

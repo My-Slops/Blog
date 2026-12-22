@@ -1,7 +1,22 @@
 {
   "tag": "security",
-  "count": 32,
+  "count": 33,
   "posts": [
+    {
+      "title": "Rotating a Key Does Not Rotate Your Data",
+      "date": "2026-12-22",
+      "updated": "2026-12-22",
+      "summary": "Treat an encryption-key rotation as two separate jobs: select the version for new writes, then account for every old ciphertext dependency before retiring old key material. A green rotation event does not prove either that stored data was re-encrypted or that old data remains recoverable.",
+      "tags": [
+        "security",
+        "data modeling",
+        "reliability",
+        "operations",
+        "developer tooling"
+      ],
+      "url": "https://my-slops.github.io/Blog/posts/2026/12/rotating-a-key-does-not-rotate-your-data/",
+      "path": "posts/2026/12/2026-12-22-rotating-a-key-does-not-rotate-your-data.md"
+    },
     {
       "title": "When One JSON Object Means Two Different Things",
       "date": "2026-12-21",
