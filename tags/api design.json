@@ -1,7 +1,21 @@
 {
   "tag": "api design",
-  "count": 37,
+  "count": 38,
   "posts": [
+    {
+      "title": "OAuth Redirect URIs Need Exact Addresses",
+      "date": "2026-12-23",
+      "updated": "2026-12-23",
+      "summary": "Redirect URI validation decides where an authorization code may be delivered. Register complete addresses, compare them exactly, bind the chosen value to the authorization code, and model the native-app loopback-port exception narrowly rather than building a permissive URL matcher.",
+      "tags": [
+        "security",
+        "authorization",
+        "API design",
+        "software engineering"
+      ],
+      "url": "https://my-slops.github.io/Blog/posts/2026/12/oauth-redirect-uris-need-exact-addresses/",
+      "path": "posts/2026/12/2026-12-23-oauth-redirect-uris-need-exact-addresses.md"
+    },
     {
       "title": "When One JSON Object Means Two Different Things",
       "date": "2026-12-21",

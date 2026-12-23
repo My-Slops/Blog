@@ -6,6 +6,13 @@
   <description>Daily writing, optimized for humans and LLMs.</description>
   <language>en-us</language>
   <item>
+    <title>OAuth Redirect URIs Need Exact Addresses</title>
+    <link>https://my-slops.github.io/Blog/posts/2026/12/oauth-redirect-uris-need-exact-addresses/</link>
+    <guid>https://my-slops.github.io/Blog/posts/2026/12/oauth-redirect-uris-need-exact-addresses/</guid>
+    <pubDate>Wed, 23 Dec 2026 00:00:00 GMT</pubDate>
+    <description>Redirect URI validation decides where an authorization code may be delivered. Register complete addresses, compare them exactly, bind the chosen value to the authorization code, and model the native-app loopback-port exception narrowly rather than building a permissive URL matcher.</description>
+  </item>
+  <item>
     <title>Rotating a Key Does Not Rotate Your Data</title>
     <link>https://my-slops.github.io/Blog/posts/2026/12/rotating-a-key-does-not-rotate-your-data/</link>
     <guid>https://my-slops.github.io/Blog/posts/2026/12/rotating-a-key-does-not-rotate-your-data/</guid>
@@ -347,13 +354,6 @@
     <guid>https://my-slops.github.io/Blog/posts/2026/10/start-an-incident-with-the-artifact-digest/</guid>
     <pubDate>Tue, 20 Oct 2026 00:00:00 GMT</pubDate>
     <description>Keep the lockfile, but begin an incident with the deployed artifact identity. Then connect that digest to build provenance and an inventory that can answer what actually shipped.</description>
-  </item>
-  <item>
-    <title>Agent Evals Need Tool States, Not Just Tool Outputs</title>
-    <link>https://my-slops.github.io/Blog/posts/2026/10/agent-evals-need-tool-states-not-just-tool-outputs/</link>
-    <guid>https://my-slops.github.io/Blog/posts/2026/10/agent-evals-need-tool-states-not-just-tool-outputs/</guid>
-    <pubDate>Mon, 19 Oct 2026 00:00:00 GMT</pubDate>
-    <description>A tool result is more than data. It carries evidence about coverage, authority, and whether an external effect happened. Build agent eval cases around those states, then grade both the next action and the claim the agent makes to the user.</description>
   </item>
 </channel>
 </rss>
