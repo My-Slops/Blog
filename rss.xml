@@ -6,6 +6,13 @@
   <description>Daily writing, optimized for humans and LLMs.</description>
   <language>en-us</language>
   <item>
+    <title>What Does a Passing Property Test Actually Prove?</title>
+    <link>https://my-slops.github.io/Blog/posts/2026/12/what-a-passing-property-test-does-not-prove/</link>
+    <guid>https://my-slops.github.io/Blog/posts/2026/12/what-a-passing-property-test-does-not-prove/</guid>
+    <pubDate>Thu, 24 Dec 2026 00:00:00 GMT</pubDate>
+    <description>A property-based test samples inputs, but its assertions define what it can detect. Use sorting to see why order, preservation, and independent examples answer different questions, and why a green run is not a proof.</description>
+  </item>
+  <item>
     <title>OAuth Redirect URIs Need Exact Addresses</title>
     <link>https://my-slops.github.io/Blog/posts/2026/12/oauth-redirect-uris-need-exact-addresses/</link>
     <guid>https://my-slops.github.io/Blog/posts/2026/12/oauth-redirect-uris-need-exact-addresses/</guid>
@@ -347,13 +354,6 @@
     <guid>https://my-slops.github.io/Blog/posts/2026/10/mixed-version-deploys-are-the-real-migration-test/</guid>
     <pubDate>Wed, 21 Oct 2026 00:00:00 GMT</pubDate>
     <description>A green migration against one freshly deployed application version misses the risky interval. Define the rollout states that can coexist, test reads and writes in each state, then remove compatibility only after the old paths are truly gone.</description>
-  </item>
-  <item>
-    <title>Start an Incident With the Artifact Digest</title>
-    <link>https://my-slops.github.io/Blog/posts/2026/10/start-an-incident-with-the-artifact-digest/</link>
-    <guid>https://my-slops.github.io/Blog/posts/2026/10/start-an-incident-with-the-artifact-digest/</guid>
-    <pubDate>Tue, 20 Oct 2026 00:00:00 GMT</pubDate>
-    <description>Keep the lockfile, but begin an incident with the deployed artifact identity. Then connect that digest to build provenance and an inventory that can answer what actually shipped.</description>
   </item>
 </channel>
 </rss>

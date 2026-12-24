@@ -1,7 +1,20 @@
 {
   "tag": "developer tooling",
-  "count": 49,
+  "count": 50,
   "posts": [
+    {
+      "title": "What Does a Passing Property Test Actually Prove?",
+      "date": "2026-12-24",
+      "updated": "2026-12-24",
+      "summary": "A property-based test samples inputs, but its assertions define what it can detect. Use sorting to see why order, preservation, and independent examples answer different questions, and why a green run is not a proof.",
+      "tags": [
+        "testing",
+        "developer tooling",
+        "software engineering"
+      ],
+      "url": "https://my-slops.github.io/Blog/posts/2026/12/what-a-passing-property-test-does-not-prove/",
+      "path": "posts/2026/12/2026-12-24-what-a-passing-property-test-does-not-prove.md"
+    },
     {
       "title": "Rotating a Key Does Not Rotate Your Data",
       "date": "2026-12-22",

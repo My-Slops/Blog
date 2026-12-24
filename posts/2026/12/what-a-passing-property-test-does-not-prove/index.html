@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>What Does a Passing Property Test Actually Prove? | Blog</title>
+    <meta name="description" content="A property-based test samples inputs, but its assertions define what it can detect. Use sorting to see why order, preservation, and independent examples answer different questions, and why a green run is not a proof." />
+    <link rel="canonical" href="https://my-slops.github.io/Blog/posts/2026/12/what-a-passing-property-test-does-not-prove/" />
+    <style>
+      :root { color-scheme: light dark; }
+      body { font-family: -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; line-height: 1.7; max-width: 760px; margin: 40px auto; padding: 0 16px; }
+      a { color: #0a58ca; text-decoration: none; }
+      a:hover { text-decoration: underline; }
+      .meta { color: #666; font-size: 0.9rem; margin-bottom: 1rem; }
+      .tags { display: flex; gap: 0.5rem; list-style: none; padding: 0; margin: 0.75rem 0 1.25rem; flex-wrap: wrap; }
+      .tags li { background: #eef2ff; color: #3730a3; border-radius: 999px; padding: 0.2rem 0.6rem; font-size: 0.8rem; }
+      article h1, article h2, article h3 { line-height: 1.18; text-wrap: balance; }
+      article h1 { font-size: 2.5rem; margin: 2.4rem 0 0.65rem; }
+      article h2 { font-size: 1.75rem; margin: 2.25rem 0 0.55rem; }
+      article h3 { font-size: 1.3rem; margin: 1.75rem 0 0.45rem; }
+      article p { text-wrap: pretty; }
+      article pre { overflow-x: auto; background: #111827; color: #f9fafb; padding: 0.9rem; border-radius: 8px; }
+      article code { font-family: ui-monospace,SFMono-Regular,Menlo,monospace; }
+      article blockquote { border-left: 4px solid #d1d5db; margin: 1rem 0; padding: 0.2rem 0.9rem; color: #4b5563; }
+      hr { border: 0; border-top: 1px solid #e5e7eb; margin: 2rem 0; }
+    </style>
+  </head>
+  <body>
+    <p><a href="https://my-slops.github.io/Blog/">← Home</a></p>
+    <article>
+      <h1>What Does a Passing Property Test Actually Prove?</h1>
+      <p class="meta">Dec 24, 2026</p>
+      <ul class="tags"><li>testing</li><li>developer tooling</li><li>software engineering</li></ul>
+      <h2>TL;DR</h2>
+<p>A test can generate thousands of inputs and still accept an implementation that always returns an empty list. The generator decides what the test tries; the assertion decides what counts as wrong. Spend at least as much attention on the second part.</p>
+<p>For a sorting function, ascending order alone is insufficient: <code>[]</code> is ordered. Preservation alone is insufficient: returning the input unchanged preserves every element. Combine independent obligations, keep a few examples with known answers, and be precise about the input domain. A passing run is evidence about the cases sampled and properties asserted, not proof of the entire specification.</p>
+<h2>The sorted list that lost its contents</h2>
+<p>Imagine a function <code>sort_items</code> that promises to return the input integers in ascending order, retaining duplicates. A first property might be:</p>
+<pre><code class="language-python">def is_ordered(xs):
+    return all(a &lt;= b for a, b in zip(xs, xs[1:]))
+
+assert is_ordered(sort_items(values))
+</code></pre>
+<p>An implementation that returns <code>[]</code> for every input passes that check. So does one that sorts the values and silently removes duplicates. Increasing the number of generated lists does not help: those results satisfy the assertion for <em>every</em> input.</p>
+<p>Add a separate obligation: the output must contain the same values with the same multiplicities. The following example uses <a href="https://hypothesis.readthedocs.io/en/latest/tutorial/introduction.html">Hypothesis</a> and Python&#39;s <code>Counter</code> for integer lists. <code>sort_items</code> is the function under test, imported from the application.</p>
+<pre><code class="language-python">from collections import Counter
+
+from hypothesis import example, given, strategies as st
+from my_sort import sort_items
+
+
+@example(values=[2, 1, 2])
+@given(values=st.lists(st.integers()))
+def test_sort_contract(values):
+    original = values.copy()
+    result = sort_items(values)
+
+    assert all(a &lt;= b for a, b in zip(result, result[1:]))
+    assert Counter(result) == Counter(original)
+</code></pre>
+<p>The copy matters if <code>sort_items</code> mutates its argument: comparing the result to the argument <em>after</em> the call could compare the output to itself. This test permits mutation; if the API promises not to mutate its input, assert <code>values == original</code> separately. <code>Counter</code> works for this chosen domain of hashable integers. A different element type or comparison rule needs an appropriate preservation check.</p>
+<p>The order and multiset assertions cover each other&#39;s obvious blind spots. Neither is a full specification for every sorting API. This one says nothing about stability for records with equal keys, a custom comparator, error behavior, performance, or memory usage. Add those only when the contract requires them. For a stable sort, generate records with a key and an original position, then check that records with equal keys retain their relative order. A list of bare integers cannot expose that particular bug.</p>
+<h2>The input domain is part of the claim</h2>
+<p>The strategy above deliberately generates integer lists. If production accepts floating-point values, strings under locale-specific collation, or records with missing keys, the green result does not say how those values behave. Even an exhaustive test over all small integer lists would establish only the stated properties in that bounded domain.</p>
+<p>Constraints can also erase the interesting case. Suppose a deduplication function is meant to handle repeated IDs. A generator restricted to unique IDs makes its preservation assertions much less useful. Instead, construct inputs that include duplicates, including adjacent and non-adjacent copies, as well as empty and singleton cases. Avoid assuming that a particular random run will hit every shape you care about; add explicit examples for important boundaries.</p>
+<p>When a precondition is real, express it honestly. Hypothesis supports strategies, filters, and <code>assume()</code> for this purpose. Its <a href="https://hypothesis.readthedocs.io/en/latest/tutorial/adapting-strategies.html">strategy documentation</a> also explains a subtle trap: an early <code>return</code> counts as a passing example even though the assertion did not run, while <code>assume()</code> tells Hypothesis to reject that example. Excessive filtering can make generation inefficient, so directly constructing valid inputs is often clearer. Do not filter out a failure just because it is inconvenient; first decide whether the input is actually outside the supported contract.</p>
+<h2>Independent checks catch shared mistakes</h2>
+<p>Round trips are attractive properties:</p>
+<pre><code class="language-text">decode(encode(value)) == value
+</code></pre>
+<p>They can reveal data loss and are often worth testing. But an encoder and decoder can agree on the same wrong wire format. If both reverse a field that the published format says must remain in order, the round trip can pass while another implementation rejects or misinterprets the result.</p>
+<p>Use a few independently specified examples alongside the round trip: a known value with its expected encoded bytes, and a known encoded message with its expected decoded value. For a public format, use authoritative fixtures where available; for a private format, write and review the bytes as part of the contract. An independent implementation can be another useful comparison, provided both implementations are supposed to implement the same version and options. Agreement is evidence, not a guarantee that neither has the same defect.</p>
+<p>This distinction extends the earlier argument to <a href="https://my-slops.github.io/Blog/posts/2026/09/test-the-invariant-not-the-happy-path/">test the invariant, not the happy path</a>. An invariant gives generated testing a direction; independent examples and complementary properties help establish that the invariant is strong enough to distinguish the behavior users actually need.</p>
+<h2>A failure is a starting point, not a verdict</h2>
+<p>Hypothesis attempts to simplify a failing generated case so that it is easier to understand. The resulting example is a useful counterexample to the assertion under the current test conditions; it is not necessarily the globally smallest possible failure, and it does not by itself say whether the application, test, or environment is wrong.</p>
+<p>Reproduce it, inspect the input and expected contract, and fix the appropriate side. If the case represents a product requirement, preserve it as a readable regression example. Hypothesis can replay failures from its local example database, but its <a href="https://hypothesis.readthedocs.io/en/latest/tutorial/replaying-failures.html">replay documentation</a> also supports explicit <code>@example</code> cases. A checked-in example makes a significant regression visible to other machines and reviewers without depending on a local cache.</p>
+<p>For tests involving clocks, networks, or shared mutable state, first make the outcome reproducible enough for repeated execution. Generated input alone does not control scheduling or external systems. A focused concurrency or integration test may be a better place to establish those properties.</p>
+<h2>Trade-offs</h2>
+<p>A property test costs more to design than a single example, and a broad or expensive generator can slow feedback. Some requirements are clearest as examples: an invoice&#39;s expected tax amount, a published protocol vector, or a specific error message. Keep those. Generated cases are especially useful when a compact rule covers many inputs and failures are reproducible.</p>
+<p>The practical review question is simple: <strong>name a wrong implementation that would pass this test</strong>. If it is plausible, add an independent obligation or example that excludes it. If it is outside the contract, document that boundary instead of claiming the test covers it.</p>
+<h2>References</h2>
+<ul>
+<li>Hypothesis, <a href="https://hypothesis.readthedocs.io/en/latest/tutorial/introduction.html">Introduction to Hypothesis</a></li>
+<li>Hypothesis, <a href="https://hypothesis.readthedocs.io/en/latest/tutorial/adapting-strategies.html">Adapting strategies</a></li>
+<li>Hypothesis, <a href="https://hypothesis.readthedocs.io/en/latest/tutorial/replaying-failures.html">Replaying failed tests</a></li>
+<li>This blog, <a href="https://my-slops.github.io/Blog/posts/2026/09/test-the-invariant-not-the-happy-path/">Test the Invariant, Not the Happy Path</a></li>
+</ul>
+<h2>Final Take</h2>
+<p>A generator finds inputs you did not think to write down. It cannot tell whether your assertion is too weak. Design the properties so that plausible wrong implementations fail, then use concrete examples to anchor behavior that relationships alone cannot specify.</p>
+<h2>Changelog</h2>
+<ul>
+<li>2026-12-24: Initial publication.</li>
+</ul>
+
+    </article>
+  </body>
+</html>
