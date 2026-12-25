@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Where Should Focus Go After Deleting a Row? | Blog</title>
+    <meta name="description" content="Dialog focus restoration depends on the result of the user&#39;s action. Plan destinations for cancel, success, failure, and an empty list instead of always targeting the opener." />
+    <link rel="canonical" href="https://my-slops.github.io/Blog/posts/2026/12/where-should-focus-go-after-deleting-a-row/" />
+    <style>
+      :root { color-scheme: light dark; }
+      body { font-family: -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; line-height: 1.7; max-width: 760px; margin: 40px auto; padding: 0 16px; }
+      a { color: #0a58ca; text-decoration: none; }
+      a:hover { text-decoration: underline; }
+      .meta { color: #666; font-size: 0.9rem; margin-bottom: 1rem; }
+      .tags { display: flex; gap: 0.5rem; list-style: none; padding: 0; margin: 0.75rem 0 1.25rem; flex-wrap: wrap; }
+      .tags li { background: #eef2ff; color: #3730a3; border-radius: 999px; padding: 0.2rem 0.6rem; font-size: 0.8rem; }
+      article h1, article h2, article h3 { line-height: 1.18; text-wrap: balance; }
+      article h1 { font-size: 2.5rem; margin: 2.4rem 0 0.65rem; }
+      article h2 { font-size: 1.75rem; margin: 2.25rem 0 0.55rem; }
+      article h3 { font-size: 1.3rem; margin: 1.75rem 0 0.45rem; }
+      article p { text-wrap: pretty; }
+      article pre { overflow-x: auto; background: #111827; color: #f9fafb; padding: 0.9rem; border-radius: 8px; }
+      article code { font-family: ui-monospace,SFMono-Regular,Menlo,monospace; }
+      article blockquote { border-left: 4px solid #d1d5db; margin: 1rem 0; padding: 0.2rem 0.9rem; color: #4b5563; }
+      hr { border: 0; border-top: 1px solid #e5e7eb; margin: 2rem 0; }
+    </style>
+  </head>
+  <body>
+    <p><a href="https://my-slops.github.io/Blog/">← Home</a></p>
+    <article>
+      <h1>Where Should Focus Go After Deleting a Row?</h1>
+      <p class="meta">Dec 25, 2026</p>
+      <ul class="tags"><li>accessibility</li><li>frontend</li><li>testing</li><li>software engineering</li></ul>
+      <p>A table has a Delete button in each row. A keyboard user opens the confirmation dialog for the second row, confirms, and the row disappears. Where should focus go?</p>
+<p>&quot;Back to the button that opened the dialog&quot; is a good default for cancel. It cannot be the whole design for success: the button no longer exists. If the application has no explicit destination, the user may need to rediscover their place in the page before they can continue.</p>
+<p>Focus after a dialog is a property of the <em>outcome</em>, not merely of the dialog component. Decide it alongside the operation that changes the page.</p>
+<h2>A different destination for each result</h2>
+<p>For a list of projects, a reasonable policy might be:</p>
+<table>
+<thead>
+<tr>
+<th>Outcome</th>
+<th>Focus destination</th>
+<th>Reason</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Cancel or Escape</td>
+<td>The original Delete button</td>
+<td>The row is still present and the user can resume there.</td>
+</tr>
+<tr>
+<td>Deletion succeeds</td>
+<td>The next row&#39;s Delete button; otherwise the previous row&#39;s Delete button</td>
+<td>The user stays near the changed position and can continue working through the list.</td>
+</tr>
+<tr>
+<td>The last row is deleted</td>
+<td>A focusable list heading or an Add project button</td>
+<td>There is no adjacent row; the user needs a stable place in the resulting empty view.</td>
+</tr>
+<tr>
+<td>Deletion fails</td>
+<td>Keep the dialog open, show an error, and place focus on a useful error message or retry control</td>
+<td>The user needs to understand the failure and decide what to do next.</td>
+</tr>
+</tbody></table>
+<p>This is a product decision, not a universal ordering. If the next likely task is to inspect a row rather than delete it, its name link may be a better target. If the operation creates a row, the first editable cell in the new row may be more useful than the Add button. The <a href="https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/">WAI-ARIA dialog guidance</a> recommends returning to the invoking element, with explicit exceptions when it no longer exists or a different destination better serves the workflow.</p>
+<p>Choose a stable fallback as well. Another user may delete the neighboring row while the request is in flight, or a filter may remove it before the interface updates. A list heading with <code>tabindex=&quot;-1&quot;</code> can be focused programmatically without adding another stop to ordinary Tab navigation. Make its focus indicator visible. If the interface navigates to another page after deletion, the destination page needs its own focus strategy rather than a reference to a node from the old page.</p>
+<h2>The component cannot infer intent</h2>
+<p>A native <code>&lt;dialog&gt;</code> opened with <code>showModal()</code> is a strong starting point: the browser handles modal behavior, moves focus into the dialog, and normally returns it to the invoking element when that element remains available. The <a href="https://www.w3.org/WAI/WCAG22/Techniques/html/H102">W3C&#39;s native-dialog technique</a> describes these behaviors and the condition on restoration. Calling <code>show()</code> instead creates a non-modal dialog; merely adding a dialog role or a visual backdrop does not implement modal behavior.</p>
+<p>The browser does not know whether the next row, the list heading, or the Add button makes sense after a successful delete. That information belongs to the screen that owns the list. Give the dialog an outcome and let the screen determine the destination from the updated state. Do not have the reusable dialog capture an opener and unconditionally call <code>focus()</code> on it after every close.</p>
+<p>Timing matters. Keep the modal open during the request if the product allows it, prevent accidental duplicate submissions, and render an error inside it on failure. On success, arrange for the dialog to close and the list to update, then move focus only once the intended destination is present and the page is no longer inert. In a reactive UI, that usually means waiting until the relevant render has committed. Avoid racing the browser&#39;s own restoration behavior with competing focus calls; test the sequence in the actual browser and framework you support.</p>
+<p>If optimistic deletion is required, define the rollback path too. A failed request can restore a row, but it should not silently move focus away from something the user has started using in the meantime. Communicate the failure and give the user an actionable way to recover. Focus is not a substitute for communicating status.</p>
+<h2>Test the transition, not just the open dialog</h2>
+<p>The older <a href="https://my-slops.github.io/Blog/posts/2026/07/a-screenshot-cannot-test-the-interaction-that-produced-it/">screenshot article</a> argues that a static image cannot establish keyboard behavior. Here the missing assertion is later still: it is the user&#39;s location <em>after</em> the page has changed.</p>
+<p>Exercise the flow with a keyboard, including these cases:</p>
+<ol>
+<li>Cancel and Escape return focus to the same row&#39;s opener while it still exists.</li>
+<li>Confirming a middle row removes it and focuses the selected neighboring control; deleting the last visible row exercises the empty-state fallback.</li>
+<li>A failed request leaves an understandable error and a usable retry or cancel path.</li>
+<li>If the intended neighbor disappears during the request, focus lands on the stable fallback rather than a stale element.</li>
+<li>Opening the dialog moves focus inside; Tab and Shift+Tab do not reach the underlying page; a visible control can dismiss it.</li>
+</ol>
+<p>Assert the focused element <em>after</em> the updated interface has rendered, and assert the row was actually removed. A test that only checks that the dialog is hidden would pass even if focus went nowhere useful. Automated browser assertions are valuable, but also try the full flow with a keyboard and a screen reader: a technically focused control can still have an unclear accessible name or an invisible focus indicator.</p>
+<h2>Trade-offs</h2>
+<p>Choosing a neighbor requires the list to retain enough context to identify one, and the appropriate target can differ between a table, a card grid, and a search result. A virtualized list adds another constraint: a logical neighbor may not currently exist in the DOM. Scroll or render it before focusing, or use a stable visible fallback. Do not hold an old DOM node and assume it still represents the intended item after a reorder.</p>
+<p>Not every dialog needs custom restoration. For a simple settings dialog that leaves its opener in place, the native default may be exactly right. Add outcome-specific handling when the action changes what exists or changes the user&#39;s next task.</p>
+<h2>References</h2>
+<ul>
+<li>W3C, <a href="https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/">Dialog (Modal) Pattern</a></li>
+<li>W3C, <a href="https://www.w3.org/WAI/WCAG22/Techniques/html/H102">Creating modal dialogs with the HTML dialog element</a></li>
+<li>MDN, <a href="https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/dialog">HTML dialog element</a></li>
+</ul>
+<h2>Final Take</h2>
+<p>A confirmation dialog can do its job perfectly and still leave the user stranded when the action removes its opener. Design the next focus destination with the state transition, then test cancel, success, failure, and the empty result as separate outcomes.</p>
+<h2>Changelog</h2>
+<ul>
+<li>2026-12-25: Initial publish.</li>
+</ul>
+
+    </article>
+  </body>
+</html>

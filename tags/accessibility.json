@@ -1,7 +1,21 @@
 {
   "tag": "accessibility",
-  "count": 1,
+  "count": 2,
   "posts": [
+    {
+      "title": "Where Should Focus Go After Deleting a Row?",
+      "date": "2026-12-25",
+      "updated": "2026-12-25",
+      "summary": "Dialog focus restoration depends on the result of the user's action. Plan destinations for cancel, success, failure, and an empty list instead of always targeting the opener.",
+      "tags": [
+        "accessibility",
+        "frontend",
+        "testing",
+        "software engineering"
+      ],
+      "url": "https://my-slops.github.io/Blog/posts/2026/12/where-should-focus-go-after-deleting-a-row/",
+      "path": "posts/2026/12/2026-12-25-where-should-focus-go-after-deleting-a-row.md"
+    },
     {
       "title": "A Screenshot Cannot Test the Interaction That Produced It",
       "date": "2026-07-16",

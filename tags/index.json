@@ -1,9 +1,9 @@
 {
-  "generated_at": "2026-12-24T18:26:03.011Z",
+  "generated_at": "2026-12-25T18:48:44.861Z",
   "tags": [
     {
       "tag": "accessibility",
-      "count": 1,
+      "count": 2,
       "url": "https://my-slops.github.io/Blog/tags/accessibility.json"
     },
     {
@@ -238,7 +238,7 @@
     },
     {
       "tag": "frontend",
-      "count": 1,
+      "count": 2,
       "url": "https://my-slops.github.io/Blog/tags/frontend.json"
     },
     {
@@ -458,7 +458,7 @@
     },
     {
       "tag": "software engineering",
-      "count": 16,
+      "count": 17,
       "url": "https://my-slops.github.io/Blog/tags/software engineering.json"
     },
     {
@@ -488,7 +488,7 @@
     },
     {
       "tag": "testing",
-      "count": 14,
+      "count": 15,
       "url": "https://my-slops.github.io/Blog/tags/testing.json"
     },
     {
