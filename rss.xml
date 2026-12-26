@@ -6,6 +6,13 @@
   <description>Daily writing, optimized for humans and LLMs.</description>
   <language>en-us</language>
   <item>
+    <title>When an Experiment Loses Its Users</title>
+    <link>https://my-slops.github.io/Blog/posts/2026/12/when-an-experiment-loses-its-users/</link>
+    <guid>https://my-slops.github.io/Blog/posts/2026/12/when-an-experiment-loses-its-users/</guid>
+    <pubDate>Sat, 26 Dec 2026 00:00:00 GMT</pubDate>
+    <description>Compare the expected allocation at assignment and at each later analysis boundary. A sample ratio mismatch can reveal selective logging or filtering, but a balanced ratio alone cannot establish that an experiment is trustworthy.</description>
+  </item>
+  <item>
     <title>Where Should Focus Go After Deleting a Row?</title>
     <link>https://my-slops.github.io/Blog/posts/2026/12/where-should-focus-go-after-deleting-a-row/</link>
     <guid>https://my-slops.github.io/Blog/posts/2026/12/where-should-focus-go-after-deleting-a-row/</guid>
@@ -347,13 +354,6 @@
     <guid>https://my-slops.github.io/Blog/posts/2026/10/revocation-is-a-latency-requirement/</guid>
     <pubDate>Fri, 23 Oct 2026 00:00:00 GMT</pubDate>
     <description>The useful question is not whether authorization may be cached. It is how long a removed relationship, disabled account, or emergency restriction may still authorize an operation—and whether the full path can prove that bound.</description>
-  </item>
-  <item>
-    <title>A CI Event Is a Trust Boundary</title>
-    <link>https://my-slops.github.io/Blog/posts/2026/10/a-ci-event-is-a-trust-boundary/</link>
-    <guid>https://my-slops.github.io/Blog/posts/2026/10/a-ci-event-is-a-trust-boundary/</guid>
-    <pubDate>Thu, 22 Oct 2026 00:00:00 GMT</pubDate>
-    <description>A pull-request workflow and a privileged pull-request workflow may look nearly identical in YAML, but they make opposite trust decisions. Keep contributed code and privileged effects in separate planes, and treat handoffs between them as untrusted input.</description>
   </item>
 </channel>
 </rss>

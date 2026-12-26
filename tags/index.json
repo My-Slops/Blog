@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-25T18:49:14.106Z",
+  "generated_at": "2026-12-26T15:02:08.637Z",
   "tags": [
     {
       "tag": "accessibility",
@@ -138,7 +138,7 @@
     },
     {
       "tag": "data engineering",
-      "count": 2,
+      "count": 3,
       "url": "https://my-slops.github.io/Blog/tags/data engineering.json"
     },
     {
@@ -213,7 +213,7 @@
     },
     {
       "tag": "experimentation",
-      "count": 1,
+      "count": 2,
       "url": "https://my-slops.github.io/Blog/tags/experimentation.json"
     },
     {
@@ -408,7 +408,7 @@
     },
     {
       "tag": "reliability",
-      "count": 150,
+      "count": 151,
       "url": "https://my-slops.github.io/Blog/tags/reliability.json"
     },
     {
@@ -458,7 +458,7 @@
     },
     {
       "tag": "software engineering",
-      "count": 17,
+      "count": 18,
       "url": "https://my-slops.github.io/Blog/tags/software engineering.json"
     },
     {
