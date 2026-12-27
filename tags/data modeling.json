@@ -1,7 +1,21 @@
 {
   "tag": "data modeling",
-  "count": 7,
+  "count": 8,
   "posts": [
+    {
+      "title": "When NULL Escapes a Unique Constraint",
+      "date": "2026-12-27",
+      "updated": "2026-12-27",
+      "summary": "PostgreSQL ordinarily treats nulls as distinct in unique constraints. Decide whether a missing value means an unknown value or a shared default, then enforce and test the corresponding rule.",
+      "tags": [
+        "databases",
+        "data modeling",
+        "software engineering",
+        "reliability"
+      ],
+      "url": "https://my-slops.github.io/Blog/posts/2026/12/when-null-escapes-a-unique-constraint/",
+      "path": "posts/2026/12/2026-12-27-when-null-escapes-a-unique-constraint.md"
+    },
     {
       "title": "Rotating a Key Does Not Rotate Your Data",
       "date": "2026-12-22",

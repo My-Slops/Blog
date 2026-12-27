@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>When NULL Escapes a Unique Constraint | Blog</title>
+    <meta name="description" content="PostgreSQL ordinarily treats nulls as distinct in unique constraints. Decide whether a missing value means an unknown value or a shared default, then enforce and test the corresponding rule." />
+    <link rel="canonical" href="https://my-slops.github.io/Blog/posts/2026/12/when-null-escapes-a-unique-constraint/" />
+    <style>
+      :root { color-scheme: light dark; }
+      body { font-family: -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; line-height: 1.7; max-width: 760px; margin: 40px auto; padding: 0 16px; }
+      a { color: #0a58ca; text-decoration: none; }
+      a:hover { text-decoration: underline; }
+      .meta { color: #666; font-size: 0.9rem; margin-bottom: 1rem; }
+      .tags { display: flex; gap: 0.5rem; list-style: none; padding: 0; margin: 0.75rem 0 1.25rem; flex-wrap: wrap; }
+      .tags li { background: #eef2ff; color: #3730a3; border-radius: 999px; padding: 0.2rem 0.6rem; font-size: 0.8rem; }
+      article h1, article h2, article h3 { line-height: 1.18; text-wrap: balance; }
+      article h1 { font-size: 2.5rem; margin: 2.4rem 0 0.65rem; }
+      article h2 { font-size: 1.75rem; margin: 2.25rem 0 0.55rem; }
+      article h3 { font-size: 1.3rem; margin: 1.75rem 0 0.45rem; }
+      article p { text-wrap: pretty; }
+      article pre { overflow-x: auto; background: #111827; color: #f9fafb; padding: 0.9rem; border-radius: 8px; }
+      article code { font-family: ui-monospace,SFMono-Regular,Menlo,monospace; }
+      article blockquote { border-left: 4px solid #d1d5db; margin: 1rem 0; padding: 0.2rem 0.9rem; color: #4b5563; }
+      hr { border: 0; border-top: 1px solid #e5e7eb; margin: 2rem 0; }
+    </style>
+  </head>
+  <body>
+    <p><a href="https://my-slops.github.io/Blog/">← Home</a></p>
+    <article>
+      <h1>When NULL Escapes a Unique Constraint</h1>
+      <p class="meta">Dec 27, 2026</p>
+      <ul class="tags"><li>databases</li><li>data modeling</li><li>software engineering</li><li>reliability</li></ul>
+      <h2>TL;DR</h2>
+<p>In PostgreSQL, <code>UNIQUE (account_id, region)</code> normally allows multiple rows with the same account and a null region. If null represents a single account-wide default, use a rule that treats those nulls as equal. If it represents an unknown region, allowing several may be correct. The schema needs to reflect that distinction.</p>
+<h2>Two defaults that both fit</h2>
+<p>Imagine notification settings scoped to an account and optionally to a region. A row with <code>region = NULL</code> means “the account-wide default”; a row with <code>region = &#39;eu&#39;</code> overrides it for Europe. The intended rule is one default per account and at most one override per region.</p>
+<p>This definition looks plausible:</p>
+<pre><code class="language-sql">CREATE TABLE notification_settings (
+  account_id bigint NOT NULL,
+  region text,
+  enabled boolean NOT NULL,
+  UNIQUE (account_id, region)
+);
+</code></pre>
+<p>Yet both of these inserts succeed under PostgreSQL&#39;s default null treatment:</p>
+<pre><code class="language-sql">INSERT INTO notification_settings VALUES (42, NULL, true);
+INSERT INTO notification_settings VALUES (42, NULL, false);
+</code></pre>
+<p>A query for the account-wide setting now has two answers. Adding <code>LIMIT 1</code> hides the ambiguity; it does not decide which setting the product intended to keep. In a multicolumn unique index, PostgreSQL rejects rows when all indexed values compare equal for uniqueness; by default, nulls are treated as distinct. <a href="https://www.postgresql.org/docs/15/indexes-unique.html">PostgreSQL unique indexes</a></p>
+<h2>Encode the intended meaning</h2>
+<p>In PostgreSQL 15 and later, the table constraint can explicitly treat nulls as equal for uniqueness:</p>
+<pre><code class="language-sql">UNIQUE NULLS NOT DISTINCT (account_id, region)
+</code></pre>
+<p>Use this in place of the original <code>UNIQUE</code> clause. The second <code>(42, NULL)</code> row is rejected, as is a second <code>(42, &#39;eu&#39;)</code>; <code>(43, NULL)</code> remains allowed. Keeping <code>account_id</code> non-null matters: otherwise the rule also groups rows with a null account. The option changes uniqueness enforcement, not the general meaning of <code>NULL</code> in SQL comparisons. Query the default with <code>region IS NULL</code>, not <code>region = NULL</code>.</p>
+<p>For a version or design where you prefer separate rules, two partial unique indexes express the same invariant for this particular schema:</p>
+<pre><code class="language-sql">CREATE UNIQUE INDEX settings_one_default_per_account
+  ON notification_settings (account_id)
+  WHERE region IS NULL;
+
+CREATE UNIQUE INDEX settings_one_override_per_region
+  ON notification_settings (account_id, region)
+  WHERE region IS NOT NULL;
+</code></pre>
+<p>A partial index covers only rows satisfying its predicate. Here the first index enforces uniqueness among defaults, while the second covers overrides. <a href="https://www.postgresql.org/docs/15/indexes-partial.html">PostgreSQL partial indexes</a> With several nullable dimensions, splitting every combination into separate indexes becomes harder to reason about; <code>NULLS NOT DISTINCT</code> can be much clearer when its semantics match the whole key.</p>
+<h2>What if null means unknown?</h2>
+<p>The default PostgreSQL behavior is not a bug. If <code>region</code> means “not yet determined,” two rows with null regions might eventually resolve to different regions. Rejecting the second row would silently turn uncertainty into equality. Consider separating a pending record from the final setting, or making the region required once the record enters the state where uniqueness matters.</p>
+<p>Likewise, if every setting must belong to a region, a <code>NOT NULL</code> constraint is simpler than giving null special uniqueness semantics. The important decision is what a missing value means in the domain, not which syntax is shortest. Null behavior in unique constraints also differs between database implementations, so verify the target engine rather than assuming PostgreSQL&#39;s default is universal. <a href="https://www.postgresql.org/docs/15/ddl-constraints.html">PostgreSQL constraints</a></p>
+<h2>Before enforcing the rule</h2>
+<p>Existing data may already contain conflicting defaults. Find them before adding the constraint:</p>
+<pre><code class="language-sql">SELECT account_id, count(*) AS defaults
+FROM notification_settings
+WHERE region IS NULL
+GROUP BY account_id
+HAVING count(*) &gt; 1;
+</code></pre>
+<p>Inspect and resolve each group according to the product&#39;s intended setting; do not choose a winner merely because it happens to be returned first. Also check repeated non-null <code>(account_id, region)</code> pairs if the old unique constraint was absent. Coordinate the cleanup with ongoing writes: a conflict can be inserted after the query and before the new constraint becomes effective. The constraint or unique index build must succeed before the invariant is guaranteed; plan the migration and its locking and failure behavior for the table&#39;s workload. PostgreSQL documents both ordinary and concurrent index builds, including failure cases. <a href="https://www.postgresql.org/docs/15/sql-createindex.html">CREATE INDEX</a></p>
+<p>Test two defaults for one account, two identical region overrides, different regions for the same account, and defaults for different accounts. Run those tests on the production database engine: as discussed in <a href="https://my-slops.github.io/Blog/posts/2026/12/your-test-database-has-different-semantics/">Your Test Database Has Different Semantics</a>, a substitute database can pass a test while enforcing a different rule.</p>
+<h2>References</h2>
+<ul>
+<li>PostgreSQL, <a href="https://www.postgresql.org/docs/15/indexes-unique.html">Unique Indexes</a></li>
+<li>PostgreSQL, <a href="https://www.postgresql.org/docs/15/ddl-constraints.html">Constraints</a></li>
+<li>PostgreSQL, <a href="https://www.postgresql.org/docs/15/indexes-partial.html">Partial Indexes</a></li>
+<li>PostgreSQL, <a href="https://www.postgresql.org/docs/15/sql-createindex.html">CREATE INDEX</a></li>
+</ul>
+<h2>Final Take</h2>
+<p>A unique constraint protects the equality relation the database implements. Decide whether “no region” names one shared default or merely admits uncertainty before relying on it to protect your data.</p>
+<h2>Changelog</h2>
+<ul>
+<li>2026-12-27: Initial publish.</li>
+</ul>
+
+    </article>
+  </body>
+</html>

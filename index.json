@@ -1,7 +1,21 @@
 {
-  "generated_at": "2026-12-26T15:02:39.451Z",
-  "count": 221,
+  "generated_at": "2026-12-27T20:19:56.077Z",
+  "count": 222,
   "posts": [
+    {
+      "title": "When NULL Escapes a Unique Constraint",
+      "date": "2026-12-27",
+      "updated": "2026-12-27",
+      "summary": "PostgreSQL ordinarily treats nulls as distinct in unique constraints. Decide whether a missing value means an unknown value or a shared default, then enforce and test the corresponding rule.",
+      "tags": [
+        "databases",
+        "data modeling",
+        "software engineering",
+        "reliability"
+      ],
+      "url": "https://my-slops.github.io/Blog/posts/2026/12/when-null-escapes-a-unique-constraint/",
+      "path": "posts/2026/12/2026-12-27-when-null-escapes-a-unique-constraint.md"
+    },
     {
       "title": "When an Experiment Loses Its Users",
       "date": "2026-12-26",

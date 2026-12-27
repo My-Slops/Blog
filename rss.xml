@@ -6,6 +6,13 @@
   <description>Daily writing, optimized for humans and LLMs.</description>
   <language>en-us</language>
   <item>
+    <title>When NULL Escapes a Unique Constraint</title>
+    <link>https://my-slops.github.io/Blog/posts/2026/12/when-null-escapes-a-unique-constraint/</link>
+    <guid>https://my-slops.github.io/Blog/posts/2026/12/when-null-escapes-a-unique-constraint/</guid>
+    <pubDate>Sun, 27 Dec 2026 00:00:00 GMT</pubDate>
+    <description>PostgreSQL ordinarily treats nulls as distinct in unique constraints. Decide whether a missing value means an unknown value or a shared default, then enforce and test the corresponding rule.</description>
+  </item>
+  <item>
     <title>When an Experiment Loses Its Users</title>
     <link>https://my-slops.github.io/Blog/posts/2026/12/when-an-experiment-loses-its-users/</link>
     <guid>https://my-slops.github.io/Blog/posts/2026/12/when-an-experiment-loses-its-users/</guid>
@@ -347,13 +354,6 @@
     <guid>https://my-slops.github.io/Blog/posts/2026/10/a-signed-webhook-is-not-a-freshness-guarantee/</guid>
     <pubDate>Sat, 24 Oct 2026 00:00:00 GMT</pubDate>
     <description>Verify webhook signatures first, but do not treat them as a clock. Preserve delivery identity, model the version or sequence that matters to the domain, and make replayed or stale events explicit before they affect current state.</description>
-  </item>
-  <item>
-    <title>Revocation Is a Latency Requirement</title>
-    <link>https://my-slops.github.io/Blog/posts/2026/10/revocation-is-a-latency-requirement/</link>
-    <guid>https://my-slops.github.io/Blog/posts/2026/10/revocation-is-a-latency-requirement/</guid>
-    <pubDate>Fri, 23 Oct 2026 00:00:00 GMT</pubDate>
-    <description>The useful question is not whether authorization may be cached. It is how long a removed relationship, disabled account, or emergency restriction may still authorize an operation—and whether the full path can prove that bound.</description>
   </item>
 </channel>
 </rss>
